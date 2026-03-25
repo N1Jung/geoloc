@@ -1,8 +1,8 @@
 from abc import ABC, abstractmethod
 from argparse import ArgumentParser
 import sys
-from typing import Any, Dict, Optional, Callable, Type, TypeVar
-from utils.logging import logger
+from typing import Any, Dict, Optional, Callable, Type, TypeVar, Union
+from utils.logging import LOGGER
 from utils.config import load_config
 from vpr_datasets import HFDatasetProvider
 
@@ -21,11 +21,16 @@ class VPRModel(ABC):
     @abstractmethod
     def init_argparse(self, parser: ArgumentParser): ...
 
-    def set_config(self, config_path: str):
-        cfg = load_config(config_path)
-        logger.info(f"Loaded config for {self._model_name} from {config_path}")
+    def set_config(self, config: Union[str, Dict[str, Any]]):
+        if isinstance(config, str):
+            cfg = load_config(config)
+        else:
+            cfg = config
         self.config = cfg["config"]
-        
+        LOGGER.info(
+            f"Loaded config for {self._model_name}. The model parameters are: {self.config}"
+        )
+
     def set_dataset(self, dataset: HFDatasetProvider):
         self.data = dataset
 
@@ -33,7 +38,7 @@ class VPRModel(ABC):
         model: Optional[str] = getattr(self, "_model_name", None)
 
         if model is None:
-            raise KeyError(f"Model '{model}' not registered")
+            raise KeyError(f"Model {model} not registered")
 
         if script_name not in _SCRIPT_REGISTRY[model]:
             raise KeyError(f"Script {script_name} not found for model {model}")
@@ -42,20 +47,20 @@ class VPRModel(ABC):
 
         log_msg = getattr(method, "_log_message", None)
         if log_msg:
-            logger.info(log_msg)
+            LOGGER.info(log_msg)
         else:
-            logger.info(f"Running script {script_name} from the model {model}")
+            LOGGER.info(f"Running script {script_name} from the model {model}")
 
         try:
-            return method()
+            return method(self)
         except Exception:
-            logger.exception(f"Error in script {script_name}")
+            LOGGER.exception(f"Error in script {script_name}")
             sys.exit(1)
 
     def run_pipeline(self, *script_names: str):
         results = {}
 
-        logger.info(
+        LOGGER.info(
             f"Pipeline execution starts for the scripts: {', '.join(script_names)}"
         )
 
@@ -73,7 +78,7 @@ class VPRModel(ABC):
             )
 
         self.config = cfg["config"]
-        logger.info(f"Loaded config for {self._model_name} from {path}")
+        LOGGER.info(f"Loaded config for {self._model_name} from {path}")
 
         return self.run_pipeline(*cfg["scripts"])
 

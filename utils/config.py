@@ -8,6 +8,7 @@ GT_ROOT = ""
 
 class RunConfig(TypedDict):
     model: str
+    version: str
     config: Dict[str, Any]
     scripts: List[str]
 
@@ -21,6 +22,9 @@ def load_config(path: str) -> RunConfig:
 
     if "model" not in data or not isinstance(data["model"], str):
         raise ValueError("Missing or invalid 'model' field")
+
+    if "version" not in data or not isinstance(data["version"], str):
+        raise ValueError("Missing or invalid 'version' field")
 
     cfg = data.get("config", {})
     if not isinstance(cfg, dict):

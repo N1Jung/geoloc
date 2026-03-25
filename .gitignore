@@ -14,3 +14,7 @@ wheels/
 
 # Exclude Data
 data
+
+.env
+
+weights

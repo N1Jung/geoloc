@@ -2,7 +2,6 @@ import importlib
 import pkgutil
 import os
 from .base import _DATASET_REGISTRY, HFDatasetProvider
-from datasets import DatasetDict
 
 
 _providers_path = os.path.dirname(__file__)
@@ -21,7 +20,7 @@ class DatasetFacade:
         return list(_DATASET_REGISTRY.keys())
 
     @staticmethod
-    def get(name: str) -> DatasetDict:
+    def get(name: str) -> HFDatasetProvider:
         if name not in _DATASET_REGISTRY:
             raise KeyError(
                 f"Dataset '{name}' not found. Available datasets: {DatasetFacade.list_available()}"

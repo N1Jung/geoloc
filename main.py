@@ -1,24 +1,59 @@
 from vpr_datasets import DatasetFacade
 from argparse import ArgumentParser
-from utils.logging import logger
+from utils.logging import LOGGER
 from models import ModelFacade
+from utils.config import load_config
 
 
 def main():
     parser = ArgumentParser()
-    # parser.add_argument("--data", required=True)
-    # args, _ = parser.parse_known_args()
-    # nordland = DatasetFacade.get(args.data)
-    # nordland.init_argparse(parser)
-    # data = nordland.get_dataset()
-    # logger.info("Runnning map")
-    # data.map(lambda batch: {"index2": batch["index"]})
-    parser.add_argument('--model', required=True)
-    parser.add_argument('--script', required=True)
-    args = parser.parse_args()
-    model = ModelFacade.get(args.model)
-    model.run_script(args.script)
+    parser.add_argument("--data", required=True)
+    args, _ = parser.parse_known_args()
+    data = DatasetFacade.get(args.data)
+    data.init_argparse(parser)
+    LOGGER.info(f"Loaded dataset {args.data}")
+    parser.add_argument("--model")
+    parser.add_argument("--script")
+    parser.add_argument("--config")
+    args, _ = parser.parse_known_args()
+
+    if not ((args.model and args.script) or args.config):
+        raise ValueError(
+            "Either both --model and --script or --config must be specified"
+        )
+
+    if args.config:
+        cfg = load_config(args.config)
+        model = ModelFacade.get(cfg["model"])
+        model_config = cfg["config"]
+        model_config["name"] = cfg["model"]
+        model_config["version"] = cfg["version"]
+        cfg["config"] = model_config
+        model.set_config(cfg)
+        model.init_argparse(parser)
+        model.set_dataset(data)
+        LOGGER.info(f"Loaded model {cfg['model']}")
+        num_of_scripts = len(cfg["scripts"])
+        if num_of_scripts == 0:
+            LOGGER.error("No scripts have provided to run")
+        elif num_of_scripts == 1:
+            model.run_script(*cfg["scripts"])
+        else:
+            model.run_pipeline(*cfg["scripts"])
+    else:
+        model = ModelFacade.get(args.model)
+        model.init_argparse(parser)
+        model.set_dataset(data)
+        LOGGER.info(f"Loaded model {args.model}")
+        model.run_script(args.script)
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception:
+        LOGGER.exception(
+            "Failed to initialize dataset or model or script. "
+            "Check that the configuration file and/or command-line arguments are valid, "
+            "all required fields are present, and that the model, dataset and script have been registered properly."
+        )

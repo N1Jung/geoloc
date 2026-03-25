@@ -13,13 +13,14 @@ from datasets import (
     load_from_disk,
 )
 from argparse import ArgumentParser
-from utils.logging import logger
+from utils.logging import LOGGER
 
 
 class HFDatasetProvider(Protocol):
     database_path: str
     query_path: str
     gt_path: Optional[str]
+    data: Optional[DatasetDict]
 
     def init_argparse(self, parser: ArgumentParser) -> None: ...
 
@@ -52,10 +53,14 @@ class BaseDatasetProvider:
         self.database_path = database_path
         self.query_path = query_path
         self.gt_path = gt_path
+        self.data = None
 
     def init_argparse(self, parser: ArgumentParser) -> None: ...
 
     def get_dataset(self) -> DatasetDict:
+        if self.data:
+            return self.data
+
         db_paths = os.listdir(self.database_path)
         q_paths = os.listdir(self.query_path)
         gt = (
@@ -74,9 +79,7 @@ class BaseDatasetProvider:
 
         db_ds = HFDataset.from_dict(
             {
-                "image": [
-                    os.path.join(self.dataset_root, "Nordland", p) for p in db_paths
-                ],
+                "image": [os.path.join(self.database_path, p) for p in db_paths],
                 "index": list(range(len(db_paths))),
                 "rel_path": db_paths,
             },
@@ -88,9 +91,7 @@ class BaseDatasetProvider:
 
         query_ds = HFDataset.from_dict(
             {
-                "image": [
-                    os.path.join(self.dataset_root, "Nordland", p) for p in q_paths
-                ],
+                "image": [os.path.join(self.query_path, p) for p in q_paths],
                 "index": list(range(len(q_paths))),
                 "rel_path": q_paths,
                 "gt_indices": list(gt),
@@ -112,29 +113,33 @@ class BaseDatasetProvider:
         path: Optional[str] = None,
         columns: Optional[List] = None,
         overwrite: bool = False,
-    ) -> None: 
+    ) -> None:
         path = Path(path)
 
         if path.exists() and not overwrite:
-            raise FileExistsError(f"Dataset already exists at '{path}', set overwrite=True to replace")
+            raise FileExistsError(
+                f"Dataset already exists at '{path}', set overwrite=True to replace"
+            )
 
         if columns is not None:
             if isinstance(self.ds, HFDataset):
-                missing = [c for c in columns if c not in ds.column_names]
+                missing = [c for c in columns if c not in self.ds.column_names]
                 if missing:
                     raise ValueError(f"Columns not found in dataset: {missing}")
-                dataset_to_save = ds.select_columns(columns)
+                dataset_to_save = self.ds.select_columns(columns)
             else:
-                for split, ds in ds.items():
-                    missing = [c for c in columns if c not in ds.column_names]
+                for split, data in self.ds.items():
+                    missing = [c for c in columns if c not in data.column_names]
                     if missing:
-                        raise ValueError(f"Columns not found in split '{split}': {missing}")
-                dataset_to_save = ds.map(lambda x: {k: x[k] for k in columns})
+                        raise ValueError(
+                            f"Columns not found in split '{split}': {missing}"
+                        )
+                dataset_to_save = self.ds.map(lambda x: {k: x[k] for k in columns})
         else:
-            dataset_to_save = ds
+            dataset_to_save = self.ds
 
         dataset_to_save.save_to_disk(str(path))
-        logger.info(f"Dataset saved at {path} with columns: {columns or 'all'}")
+        LOGGER.info(f"Dataset saved at {path} with columns: {columns or 'all'}")
 
 
 def create_dataset(dataset_path, query_path, gt_path):

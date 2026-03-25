@@ -1,4 +1,5 @@
-from typing import Callable
+import os
+from typing import Callable, Dict
 import logging
 from rich.console import Console
 from rich.table import Table
@@ -6,6 +7,7 @@ from rich.logging import RichHandler
 from rich.theme import Theme
 from rich.text import Text
 from datetime import datetime
+import cairosvg
 
 
 custom_theme = Theme(
@@ -21,12 +23,12 @@ FormatTimeCallable = Callable[[datetime], Text]
 
 
 class LogHandler(RichHandler):
-    def render_message(self, record, message):
+    def render_message(self, record: logging.LogRecord, message: str) -> Text:
         level_style = f"logging.level.{record.levelname.lower()}"
         return Text(message, style=level_style)
 
 
-def setup_logging(level="INFO", console=None):
+def setup_logging(level: str = "INFO", console: Console = None) -> None:
     logging.basicConfig(
         level=level,
         format="%(message)s",
@@ -35,12 +37,12 @@ def setup_logging(level="INFO", console=None):
     )
 
 
-console = Console(markup=True, theme=custom_theme)
-setup_logging(console=console)
-logger = logging.getLogger("geolog")
+CONSOLE = Console(markup=True, theme=custom_theme)
+setup_logging(console=CONSOLE)
+LOGGER = logging.getLogger("geolog")
 
 
-def log_experiment_rich(exp_id, params, results):
+def log_experiment_rich(exp_id: str, params: Dict, results: Dict) -> Table:
     table = Table(title=f"Experiment {exp_id}")
 
     table.add_column("Type", style="cyan", no_wrap=True)
@@ -53,4 +55,16 @@ def log_experiment_rich(exp_id, params, results):
     for k, v in results.items():
         table.add_row("result", k, str(v))
 
-    console.log(table)
+    CONSOLE.print(table)
+    return table
+
+
+def save_table_png(table: Table, filename: str) -> None:
+    console = Console(record=True, file=None)
+    console.print(table)
+    svg_path = f"{filename}.svg"
+    png_path = f"{filename}.png"
+    console.save_svg(svg_path)
+    cairosvg.svg2png(url=svg_path, write_to=png_path)
+    if os.path.exists(svg_path):
+        os.remove(svg_path)
