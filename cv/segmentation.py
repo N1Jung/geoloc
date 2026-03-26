@@ -1,109 +1,82 @@
 import os
-
-from matplotlib import pyplot as plt
+from typing import List
 import numpy as np
-from transformers import AutoModelForZeroShotObjectDetection, AutoProcessor, Sam3Processor, Sam3Model
 import torch
-from torch.amp import autocast
-
-from ultralytics.models.sam import SAM3SemanticPredictor
-
-
-def run_sam_3(file_path: str):
-    overrides = dict(
-        conf=0.25,
-        task="segment",
-        mode="predict",
-        model="weights/sam3.pt",
-        half=True,  # Use FP16 for faster inference
-        save=True,
-    )
-    predictor = SAM3SemanticPredictor(overrides=overrides)
-    from PIL import Image
-    img = Image.open(file_path).convert("RGB")
-
-    # text=["tunnel", "train track", "house", "overhead wire", "benton", "forest", "sky", "grass", "stone", "tree"]
-    results = predictor(img)
-    print(results)
-    
-
-def run_segmentation(file_path: str):
-    from transformers import Sam3Processor, Sam3Model
-    import torch
-    from PIL import Image
-
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-
-    model = Sam3Model.from_pretrained("facebook/sam3").to(device)
-    processor = Sam3Processor.from_pretrained("facebook/sam3")
-
-    # Load image
-    image = [Image.open(f).convert("RGB") for f in file_path]
-    # boxes = run_object_detection(image)
-    # Segment using text prompt
-    inputs = processor(images=image, return_tensors="pt").to(device)
-
-    with torch.no_grad():
-        outputs = model(**inputs)
-
-    # Post-process results
-    results = processor.post_process_semantic_segmentation(
-        outputs,
-        threshold=0.5,
-        mask_threshold=0.5,
-        target_sizes=inputs.get("original_sizes").tolist()
-    )
-
-    # plot_segmentation(image, results['masks'].detach().cpu().numpy())
-    return results
+from ultralytics.models.sam import SAM3SemanticPredictor, SAM
+from ultralytics.engine.results import Results
+from datasets import DatasetDict
 
 
-def run_object_detection(image, text_queries="railway tracks. tunnel. forest. beton. house. grass. sky."):
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-    gd_id = "IDEA-Research/grounding-dino-base"
-    gd_processor = AutoProcessor.from_pretrained(gd_id)
-    gd_model = AutoModelForZeroShotObjectDetection.from_pretrained(gd_id).to(device)
-    inputs = gd_processor(images=image, text=text_queries, return_tensors="pt").to(device)
-    
-    with torch.no_grad():
-        outputs = gd_model(**inputs)
-        
-    return outputs
+def merge_masks_to_labeled_array(results: Results):
+    img_h, img_w = results.orig_shape
+    merged_mask = np.full((img_h, img_w), -1, dtype=np.int32)
+
+    if results.masks is not None:
+        masks = results.masks.data.cpu().numpy()  # Shape: [Anzahl_Instanzen, H, W]
+        class_ids = results.boxes.cls.cpu().numpy().astype(int)
+
+        for i, mask in enumerate(masks):
+            label_id = class_ids[i]
+            merged_mask[mask > 0.5] = label_id
+
+    return merged_mask
 
 
-def plot_segmentation(image, masks):
-    image = np.array(image)
-    masks = np.array(masks)  # (M, H, W)
+def merge_masks_to_labeled_tensor(results: Results):
+    if results.masks is None:
+        return torch.full(
+            results.orig_shape, -1, dtype=torch.uint8, device=results.masks.data.device
+        )
 
-    plt.figure(figsize=(10, 10))
-    plt.imshow(image)
+    masks = results.masks.data
+    class_ids = results.boxes.cls.to(torch.uint8).view(-1, 1, 1)
+    id_weighted_masks = masks * class_ids
+    merged_mask, _ = torch.max(id_weighted_masks, dim=0)
+    any_mask = torch.any(masks > 0.5, dim=0)
+    merged_mask[~any_mask] = -1
 
-    # Erstelle ein kombiniertes farbiges Overlay
-    overlay = np.zeros((*image.shape[:2], 4))  # RGBA
+    return merged_mask
 
-    for mask in masks:
-        color = np.concatenate(
-            [np.random.random(3), [0.7]]
-        )  # Zufallsfarbe mit Alpha 0.5
-        overlay[mask] = color
 
-    plt.imshow(overlay)
-    plt.title(f"Bild ID")
-    plt.axis("off")
-    plt.show()
-    
+def run_prompt_semantic_segmentation(
+    model_name: str, data: DatasetDict, class_names: List[str], **params
+):
+    model_path = os.path.join("weights", f"{model_name}.pt")
+    params["task"] = "segment"
+    params["mode"] = "predict"
+    params["model"] = model_path
+    params["save"] = False
+    params["verbose"] = False
+    params["imgsz"] = [644]
+    model = SAM3SemanticPredictor(overrides=params)
 
-if __name__ == '__main__':
-    from dotenv import load_dotenv
-    from time import time
-    load_dotenv()
-    os.listdir()
-    file_path = os.listdir('/home/nicolas/uni/ws25/geoloc/vpr_datasets/Nordland/data/fall')[435]
-    print(file_path)
+    def segment(example):
+        results: Results = model(example["image"], text=class_names)[0]
+        return {"mask": merge_masks_to_labeled_tensor(results), "labels": results.names}
+
+    return data.map(segment)
+
+
+def run_automatic_mask_generation(model_name: str, data: DatasetDict, **params):
+    model_path = os.path.join("weights", f"{model_name}.pt")
+    model = SAM(model_path)
+
+    def segment(example):
+        results: Results = model(example["image"], verbose=False, **params)[0]
+        return results
+
+    return data.map(segment)
+
+
+if __name__ == "__main__":
+    # from dotenv import load_dotenv
+    # load_dotenv()
+    # from time import time
+    # os.listdir()
+    # file_path = os.listdir('/home/nicolas/uni/ws25/geoloc/vpr_datasets/Nordland/data/fall')
     # file_path = [os.path.join('/home/nicolas/uni/ws25/geoloc/vpr_datasets/Nordland/data/fall', f) for f in file_path]
-    start = time()
-    run_sam_3(os.path.join('/home/nicolas/uni/ws25/geoloc/vpr_datasets/Nordland/data/fall', file_path))
-    end = time()
-    print(f"Execution took {end - start} seconds")
-    
-    
+    # start = time()
+    # run_sam_3(sorted(file_path)[100:110])
+    # end = time()
+    # print(f"Execution took {end - start} seconds")
+    run_automatic_mask_generation("sam3")

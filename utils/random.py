@@ -4,7 +4,7 @@ import random
 import torch
 
 
-def seed_everything(seed=42):
+def set_seed(seed=0):
     random.seed(seed)
     os.environ["PYTHONHASHSEED"] = str(seed)
     np.random.seed(seed)

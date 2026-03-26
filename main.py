@@ -1,11 +1,15 @@
 from vpr_datasets import DatasetFacade
 from argparse import ArgumentParser
 from utils.logging import LOGGER
-from models import ModelFacade
 from utils.config import load_config
+from utils.random import set_seed
+from models import ModelFacade
+from dotenv import load_dotenv
 
 
 def main():
+    load_dotenv()
+    set_seed()
     parser = ArgumentParser()
     parser.add_argument("--data", required=True)
     args, _ = parser.parse_known_args()

@@ -10,7 +10,7 @@ from rich.progress import (
     TextColumn,
 )
 from utils.experiment import generate_experiment_id
-from .logging import LOGGER, CONSOLE, log_experiment_rich, save_table_png
+from ..utils.logging import LOGGER, CONSOLE, log_experiment_rich, save_table_png
 import faiss
 import faiss.contrib.torch_utils
 from datasets import DatasetDict
@@ -33,7 +33,7 @@ def faiss_batched_search(
 
     if verbose:
         LOGGER.info(
-            f"[FAISS] Initializing batched search\n"
+            f"Initializing batched search using faiss\n"
             f"  • Database vectors: {n_db:,}\n"
             f"  • Query vectors:    {n_q:,}\n"
             f"  • Batch size:       {batch_size:,}\n"
@@ -75,7 +75,7 @@ def faiss_batched_search(
 
     if verbose:
         progress.stop()
-        LOGGER.info("[FAISS] Search completed successfully")
+        LOGGER.info("Search completed successfully")
 
     sims = torch.cat(sims_list, dim=0)
     matches = torch.cat(matches_list, dim=0)
@@ -189,7 +189,7 @@ def run_vpr_eval(
     index = faiss.IndexFlatL2(descriptor_dim)
     res = faiss.StandardGpuResources()
     index = faiss.index_cpu_to_gpu(res, 0, index)
-    LOGGER.info("[FAISS] Successfully created index and moved it to GPU.")
+    LOGGER.info("Successfully created faiss index and moved it to GPU.")
     database = dataset["database"].formatted_as("torch", columns=[descriptor_name])
     query = dataset["queries"].formatted_as("torch", columns=[descriptor_name])
     sims, matches = faiss_batched_search(

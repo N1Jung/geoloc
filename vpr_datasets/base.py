@@ -14,6 +14,7 @@ from datasets import (
 )
 from argparse import ArgumentParser
 from utils.logging import LOGGER
+from natsort import natsorted
 
 
 class HFDatasetProvider(Protocol):
@@ -61,8 +62,8 @@ class BaseDatasetProvider:
         if self.data:
             return self.data
 
-        db_paths = os.listdir(self.database_path)
-        q_paths = os.listdir(self.query_path)
+        db_paths = natsorted(os.listdir(self.database_path))
+        q_paths = natsorted(os.listdir(self.query_path))
         gt = (
             [[i] for i in range(len(db_paths))]
             if self.gt_path is None

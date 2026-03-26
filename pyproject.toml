@@ -7,10 +7,13 @@ requires-python = ">=3.13"
 dependencies = [
     "cairosvg>=2.9.0",
     "datasets>=4.8.2",
+    "einsum>=0.3.0",
     "faiss-gpu-cu12>=1.14.1.post1",
+    "fast-pytorch-kmeans>=0.2.2",
     "h5py>=3.16.0",
     "matplotlib>=3.10.8",
     "mpld3>=0.5.12",
+    "natsort>=8.4.0",
     "numpy>=2.4.3",
     "onnx>=1.20.1",
     "onnxruntime>=1.24.4",

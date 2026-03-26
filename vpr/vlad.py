@@ -1,0 +1,205 @@
+from pathlib import Path
+from time import time
+from typing import Literal, Optional, Union
+import numpy as np
+import torch
+from torch.nn import functional as F
+from utils.logging import LOGGER
+import faiss
+import faiss.contrib.torch_utils
+from datasets import Dataset
+
+
+class VLAD:
+    def __init__(
+        self,
+        num_clusters: int,
+        desc_dim: Union[int, None] = None,
+        intra_norm: bool = True,
+        norm_descs: bool = True,
+        vlad_mode: Literal["soft", "hard"] = "hard",
+        soft_temp: float = 1.0,
+        cache_dir: Optional[str] = None,
+        overwrite: bool = False,
+        **kwargs,
+    ) -> None:
+        self.num_clusters = num_clusters
+        self.desc_dim = desc_dim
+        self.intra_norm = intra_norm
+        self.norm_descs = norm_descs
+        self.vlad_mode = str(vlad_mode).lower()
+        assert self.vlad_mode in ["soft", "hard"], (
+            "Cluster assignments needs to be either hard or soft"
+        )
+        self.soft_temp = soft_temp
+        self.c_centers: Optional[torch.Tensor] = self._load()
+        self.is_cached = False
+        self.overwrite = overwrite
+        self.kmeans = faiss.Kmeans(
+            d=self.desc_dim,
+            k=self.num_clusters,
+            niter=kwargs.get("niter", 20),
+            verbose=False,
+            nredo=kwargs.get("nredo", 5),
+        )
+        self.cache_dir = cache_dir
+
+    def fit(self, descriptor: np.ndarray | torch.Tensor) -> None:
+        if isinstance(descriptor, np.ndarray):
+            descriptor = torch.from_numpy(descriptor).to(torch.float32)
+
+        n_samples = len(descriptor)
+        dim = len(descriptor[0])
+        self.desc_dim = self.desc_dim or dim
+
+        if self.is_cached and not self.overwrite:
+            LOGGER.info(
+                f"Loading cached cluster centers from the file at {(Path(self.cache_dir) / 'c_centers.pt').as_uri()}"
+            )
+            return
+
+        LOGGER.info(
+            f"Starting VLAD clustering: Clustering {n_samples:,} descriptors in {dim}D to 32 clusters"
+        )
+
+        if self.norm_descs:
+            LOGGER.debug("Normalizing training descriptors")
+            descriptor = F.normalize(descriptor)
+
+        try:
+            start = time()
+            self.kmeans.train(descriptor)
+            end = time()
+            self.c_centers = torch.from_numpy(self.kmeans.centroids)
+            LOGGER.info(
+                f"Successfully computed VLAD cluster centers. K-Means training finished in {end - start:.2f} seconds"
+            )
+        except Exception as e:
+            LOGGER.error(f"K-Means fitting failed: {e}")
+            raise
+
+        if self.cache_dir:
+            cache_path = Path(self.cache_dir) / "c_centers.pt"
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
+            torch.save(self.c_centers.detach().cpu(), cache_path)
+            LOGGER.info(f"Cluster centers cached at: {cache_path}")
+
+    def generate(
+        self,
+        descriptor: np.ndarray | torch.Tensor,
+        device: str = "cuda",
+    ) -> torch.Tensor:
+        assert self.kmeans, "Model must be fitted before generating VLAD."
+        assert self.c_centers, "Cluster centers are missing."
+
+        if isinstance(descriptor, np.ndarray):
+            descriptor = torch.from_numpy(descriptor).to(torch.float32)
+
+        descriptor = descriptor.to(device=device)
+        self.c_centers = self.c_centers.to(device=device)
+        n_samples, dim = descriptor.shape
+        LOGGER.info(
+            f"Generating {dim}D VLAD descriptors for {n_samples} using {self.vlad_mode} cluster assignments"
+        )
+
+        if self.norm_descs:
+            descriptor = F.normalize(descriptor)
+
+        residuals = descriptor.unsqueeze(1) - self.c_centers.unsqueeze(0)
+
+        vlad = (
+            self.hard_assign(descriptor, residuals)
+            if self.vlad_mode == "hard"
+            else self.soft_assign(descriptor, residuals)
+        )
+
+        if self.intra_norm:
+            vlad = F.normalize(vlad, dim=1)
+
+        vlad = F.normalize(vlad, dim=0)
+
+        LOGGER.info(f"VLAD generation complete. Final vector shape: {vlad.shape}")
+
+        return vlad.detach().cpu()
+
+    def hard_assign(
+        self, descriptor: torch.Tensor, residuals: torch.Tensor
+    ) -> torch.Tensor:
+        _, labels = self.kmeans.assign(descriptor)
+        one_hot_labels = F.one_hot(
+            torch.from_numpy(labels).to("cuda"), num_classes=self.num_clusters
+        ).to(residuals.dtype)
+        return torch.einsum("qc,qcd->cd", one_hot_labels, residuals)
+
+    def soft_assign(
+        self, descriptor: torch.Tensor, residuals: torch.Tensor
+    ) -> torch.Tensor:
+        cos_sims = F.cosine_similarity(
+            descriptor.unsqueeze(1), self.c_centers.unsqueeze(0), dim=2
+        )
+        soft_assign = F.softmax(self.soft_temp * cos_sims, dim=1)
+        return torch.einsum("qc,qcd->cd", soft_assign, residuals)
+
+    def _load(self) -> Optional[torch.Tensor]:
+        cache_path = Path(self.cache_dir) / "c_centers.pt"
+        if cache_path.exists():
+            self.is_cached = True
+            return torch.load(self.cache_dir)
+        return None
+
+
+def compute_cluster_centers(
+    dataset: Dataset, num_clusters: int = 32, column: str = "descriptors", **kwargs
+) -> VLAD:
+    def normalize_batch(batch):
+        batch[column] = F.normalize(batch[column])
+        return batch
+
+    apply_norm = kwargs.get("apply_norm", False)
+    dataset.set_format(type="torch", columns=[column])
+    if apply_norm:
+        dataset = dataset.map(normalize_batch, batched=True, batch_size=1000)
+
+    inputs = dataset[column]
+    model = VLAD(num_clusters=num_clusters, norm_descs=not apply_norm, **kwargs)
+    model.fit(inputs)
+
+    return model
+
+
+def compute_residuals(
+    dataset: Dataset,
+    column: str = "descriptors",
+    centroids_path: str = "c_centers.pt",
+    **kwargs,
+) -> Dataset:
+    dataset.set_format(type="torch", columns=[column])
+    model = compute_cluster_centers(
+        dataset, column=column, cache_dir=centroids_path, **kwargs
+    )
+
+    return dataset.map(
+        lambda example: {"residuals": model.generate(example[column])},
+        remove_columns=[column],
+    )
+
+
+if __name__ == "__main__":
+    labels = torch.randint(0, 5, (30,), device="cuda")
+    desc = torch.rand((30, 5, 10), device="cuda")
+    print(F.one_hot(labels, num_classes=5).shape)
+    print(desc.shape)
+    vlad_vec = torch.einsum(
+        "qc,qcd->cd", F.one_hot(labels, num_classes=5).to(desc.dtype), desc
+    )
+    vlad_vec = F.normalize(vlad_vec, dim=1).flatten()
+    un_vlad = torch.zeros(50)
+
+    used_clusters = set(labels.cpu().numpy())
+    for k in used_clusters:
+        cd_sum = desc[labels == k, k].sum(dim=0)
+        cd_sum = F.normalize(cd_sum, dim=0)
+        un_vlad[k * 10 : (k + 1) * 10] = cd_sum
+    print(un_vlad)
+    print(vlad_vec)
+    print((un_vlad.round(decimals=3) == vlad_vec.cpu().round(decimals=3)).all())
