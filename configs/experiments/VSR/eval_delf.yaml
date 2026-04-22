@@ -1,0 +1,9 @@
+model: VSR
+version: V1-DELF
+config: 
+  path: results/VSR/delf
+  nDims: 40
+  nFeat: 200
+  agg: vlad
+scripts:
+  - eval_delf

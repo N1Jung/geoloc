@@ -1,0 +1,9 @@
+model: VSR
+version: V1
+config: 
+  delf_path: results/VSR/delf
+  backbone: delf
+  max_features: 200
+
+scripts:
+  - extract

@@ -14,17 +14,29 @@ def main():
     parser.add_argument("--data", required=True)
     args, _ = parser.parse_known_args()
     data = DatasetFacade.get(args.data)
-    data.init_argparse(parser)
+    parser.add_argument("--only", action="store_true")
+    args, _ = parser.parse_known_args()
+    if not args.only:
+        data.init_argparse(parser)
     LOGGER.info(f"Loaded dataset {args.data}")
     parser.add_argument("--model")
     parser.add_argument("--script")
     parser.add_argument("--config")
+    parser.add_argument("--path", nargs="+")
     args, _ = parser.parse_known_args()
 
     if not ((args.model and args.script) or args.config):
         raise ValueError(
             "Either both --model and --script or --config must be specified"
         )
+
+    if args.only and not args.path and not args.config:
+        raise ValueError(
+            "The argument --only requires --path set or be specified in the config"
+        )
+
+    if args.path:
+        data.load_dataset(args.path, load_only_ref=args.only)
 
     if args.config:
         cfg = load_config(args.config)
@@ -35,6 +47,9 @@ def main():
         cfg["config"] = model_config
         model.set_config(cfg)
         model.init_argparse(parser)
+        load_path = cfg["config"].get("path", None)
+        if load_path:
+            data.load_dataset(load_path, load_only_ref=args.only)
         model.set_dataset(data)
         LOGGER.info(f"Loaded model {cfg['model']}")
         num_of_scripts = len(cfg["scripts"])

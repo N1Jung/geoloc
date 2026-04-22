@@ -1,35 +1,63 @@
 import os
-from typing import Sequence, Tuple, Dict, Any, Union
+from pathlib import Path
+from typing import Optional, Sequence, Tuple, Dict, Any, Union
 import numpy as np
 import torch
 from rich.progress import (
     Progress,
     BarColumn,
+    SpinnerColumn,
     TimeElapsedColumn,
     TimeRemainingColumn,
     TextColumn,
 )
 from utils.experiment import generate_experiment_id
-from ..utils.logging import LOGGER, CONSOLE, log_experiment_rich, save_table_png
+from utils.logging import LOGGER, CONSOLE, log_experiment_rich, save_table_csv
+from utils.config import DATASET_ROOT
 import faiss
 import faiss.contrib.torch_utils
-from datasets import DatasetDict
+from datasets import DatasetDict, Column
+
+
+def resolve_ground_truth(
+    dataset_name: str,
+    database_name: str,
+    query_name: str,
+    query_len: int,
+):
+    gt_path = (
+        Path(DATASET_ROOT)
+        / dataset_name
+        / "data"
+        / "gt"
+        / f"gt_db_{database_name}_q_{query_name}.npy"
+    )
+
+    if gt_path.exists():
+        LOGGER.info(f"Loading ground truth from: {gt_path}")
+        return np.load(gt_path, allow_pickle=True)
+
+    LOGGER.warning(
+        f"Ground truth not found at {gt_path}. Using default identity ground truth."
+    )
+
+    return list(range(query_len))
 
 
 def faiss_batched_search(
     index: faiss.Index,
-    database: torch.Tensor,
-    query: torch.Tensor,
+    database: Column,
+    query: Column,
     search_depth: int = 200,
     batch_size: int = 10000,
     device: str = "cuda",
     verbose: bool = True,
 ) -> Tuple[np.ndarray, np.ndarray]:
-    xb = database.to(device=device, dtype=torch.float32, non_blocking=True)
-    xq = query.to(device=device, dtype=torch.float32, non_blocking=True)
+    xb = database
+    xq = query
 
-    n_db = xb.shape[0]
-    n_q = xq.shape[0]
+    n_db = len(database)
+    n_q = len(query)
 
     if verbose:
         LOGGER.info(
@@ -37,7 +65,7 @@ def faiss_batched_search(
             f"  • Database vectors: {n_db:,}\n"
             f"  • Query vectors:    {n_q:,}\n"
             f"  • Batch size:       {batch_size:,}\n"
-            f"  • Search depth:            {search_depth}"
+            f"  • Search depth:     {search_depth}"
         )
 
     sims_list = []
@@ -45,8 +73,9 @@ def faiss_batched_search(
 
     if verbose:
         progress = Progress(
-            TextColumn("[bold blue]{task.description}"),
-            BarColumn(),
+            SpinnerColumn(),
+            TextColumn("[progress.description]{task.description}"),
+            BarColumn(bar_width=None),
             TextColumn("{task.completed:,}/{task.total:,}"),
             TimeElapsedColumn(),
             TimeRemainingColumn(),
@@ -59,14 +88,17 @@ def faiss_batched_search(
 
     for i in range(0, n_db, batch_size):
         end = min(i + batch_size, n_db)
-        index.add(xb[i:end])
+        index.add(xb[i:end].to(device=device, dtype=torch.float32, non_blocking=True))
 
         if verbose:
             progress.update(add_task, advance=(end - i))
 
     for i in range(0, n_q, batch_size):
         end = min(i + batch_size, n_q)
-        sims, matches = index.search(xq[i:end], search_depth)
+        sims, matches = index.search(
+            xq[i:end].to(device=device, dtype=torch.float32, non_blocking=True),
+            search_depth,
+        )
         sims_list.append(sims)
         matches_list.append(matches)
 
@@ -84,7 +116,7 @@ def faiss_batched_search(
 
 
 def _expand_k_metrics(values: np.ndarray, name: str) -> Dict[str, float]:
-    return {f"{name}@{i + 1}": float(v) for i, v in enumerate(values)}
+    return {f"{name}@{i + 1}": round(float(v), 3) for i, v in enumerate(values)}
 
 
 def evaluate_retrieval(
@@ -94,7 +126,7 @@ def evaluate_retrieval(
     analysis: bool = False,
 ) -> Union[Dict[str, Any], Tuple[Dict[str, Any], Dict[str, Any]]]:
     num_queries = len(gt)
-    gt_sets = [set(g) for g in gt]
+    gt_sets = [set([g] if isinstance(g, int) else g) for g in gt]
 
     LOGGER.info(
         f"Starting retrieval evaluation for {num_queries} queries with top-{k}."
@@ -146,20 +178,16 @@ def evaluate_retrieval(
             NDCG_per_query[i] = dcg / idcg
 
     recalls = np.cumsum(recall_counts) / num_eval
-    precisions = precision_counts / num_eval
     mAP = AP_per_query.sum() / num_eval
     MRR = RR_per_query.sum() / num_eval
     NDCG = NDCG_per_query.sum() / num_eval
     recall_dict = _expand_k_metrics(recalls, "recall")
-    precision_dict = _expand_k_metrics(precisions, "precision")
 
     metrics = {
         **recall_dict,
-        **precision_dict,
-        "precision@k": precisions.tolist(),
-        "mAP": float(mAP),
-        "MRR": float(MRR),
-        "NDCG@k": float(NDCG),
+        "mAP": round(float(mAP), 3),
+        "MRR": round(float(MRR), 3),
+        "NDCG@k": round(float(NDCG), 3),
     }
 
     if analysis:
@@ -179,19 +207,22 @@ def run_vpr_eval(
     dataset: DatasetDict,
     retrieval_k: int,
     model_config: Dict,
+    dataset_name: str,
     descriptor_name="desc",
     descriptor_dim: int = 1024,
     search_depth: int = 200,
     batch_size: int = 200,
     rerank_hook_fn=None,
     save_experiment: bool = False,
+    database_name: Optional[str] = None,
+    query_name: Optional[str] = None,
 ):
     index = faiss.IndexFlatL2(descriptor_dim)
     res = faiss.StandardGpuResources()
     index = faiss.index_cpu_to_gpu(res, 0, index)
     LOGGER.info("Successfully created faiss index and moved it to GPU.")
-    database = dataset["database"].formatted_as("torch", columns=[descriptor_name])
-    query = dataset["queries"].formatted_as("torch", columns=[descriptor_name])
+    database = dataset["database"].with_format("torch", columns=[descriptor_name])
+    query = dataset["queries"].with_format("torch", columns=[descriptor_name])
     sims, matches = faiss_batched_search(
         index,
         database[descriptor_name],
@@ -203,16 +234,30 @@ def run_vpr_eval(
         predictions = rerank_hook_fn(sims, matches, database["index"], query["index"])
     else:
         predictions = matches
-    result_dict = evaluate_retrieval(predictions, query["gt_indices"], retrieval_k)
+
+    gt = resolve_ground_truth(dataset_name, database_name, query_name, len(query))
+    result_dict = evaluate_retrieval(predictions, gt, retrieval_k)
+
     LOGGER.info(
         "Evaluation completed. Generating experiment ID from model config and displaying results"
     )
-    id = generate_experiment_id(model_config)
-    table = log_experiment_rich(id, model_config, result_dict)
+    exp_id = generate_experiment_id(model_config)
+    table = log_experiment_rich(exp_id, model_config, result_dict)
+
     if save_experiment:
-        file_path = os.path.join(
-            "results", model_config["name"], model_config["version"], id
-        )
-        LOGGER.info(f"Saving results table as PNG to {file_path}")
-        save_table_png(table, file_path)
-    LOGGER.info("Evaluation ended sucesfully")
+        parts = [
+            "results",
+            model_config["name"],
+            "eval",
+            model_config["version"],
+            dataset_name,
+        ]
+
+        if database_name and query_name:
+            parts.append(f"db_{database_name}_q_{query_name}")
+
+        parts.append(exp_id)
+        file_path = os.path.join(*parts)
+        LOGGER.info(f"Saving results table as csv to {file_path}")
+        save_table_csv(table, file_path)
+    LOGGER.info(f"Evaluation done on dataset {dataset_name}. Check your results.")

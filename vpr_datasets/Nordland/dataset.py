@@ -7,6 +7,7 @@ from argparse import ArgumentParser
 @register_dataset("Nordland")
 class NordlandDatasetProvider(BaseDatasetProvider):
     def __init__(self, dataset_root=None):
+        super().__init__("", "", None)
         self.dataset_root = dataset_root or DATASET_ROOT
 
     def init_argparse(self, parser: ArgumentParser):
@@ -17,5 +18,3 @@ class NordlandDatasetProvider(BaseDatasetProvider):
             self.dataset_root, "Nordland", "data", args.db
         )
         self.query_path = os.path.join(self.dataset_root, "Nordland", "data", args.q)
-        self.gt_path = None
-        print(self.database_path, self.query_path, self.gt_path)

@@ -1,13 +1,13 @@
 from pathlib import Path
 from time import time
-from typing import Literal, Optional, Union
+from typing import Literal, Optional, Tuple, Union
 import numpy as np
 import torch
 from torch.nn import functional as F
 from utils.logging import LOGGER
 import faiss
 import faiss.contrib.torch_utils
-from datasets import Dataset
+from datasets import Dataset, DatasetDict
 
 
 class VLAD:
@@ -23,6 +23,7 @@ class VLAD:
         overwrite: bool = False,
         **kwargs,
     ) -> None:
+        self.cache_dir = cache_dir
         self.num_clusters = num_clusters
         self.desc_dim = desc_dim
         self.intra_norm = intra_norm
@@ -42,7 +43,6 @@ class VLAD:
             verbose=False,
             nredo=kwargs.get("nredo", 5),
         )
-        self.cache_dir = cache_dir
 
     def fit(self, descriptor: np.ndarray | torch.Tensor) -> None:
         if isinstance(descriptor, np.ndarray):
@@ -87,10 +87,11 @@ class VLAD:
     def generate(
         self,
         descriptor: np.ndarray | torch.Tensor,
+        return_residuals=False,
         device: str = "cuda",
-    ) -> torch.Tensor:
+    ) -> torch.Tensor | Tuple[torch.Tensor, torch.Tensor]:
         assert self.kmeans, "Model must be fitted before generating VLAD."
-        assert self.c_centers, "Cluster centers are missing."
+        # assert self.c_centers, "Cluster centers are missing."
 
         if isinstance(descriptor, np.ndarray):
             descriptor = torch.from_numpy(descriptor).to(torch.float32)
@@ -98,7 +99,7 @@ class VLAD:
         descriptor = descriptor.to(device=device)
         self.c_centers = self.c_centers.to(device=device)
         n_samples, dim = descriptor.shape
-        LOGGER.info(
+        LOGGER.debug(
             f"Generating {dim}D VLAD descriptors for {n_samples} using {self.vlad_mode} cluster assignments"
         )
 
@@ -106,6 +107,10 @@ class VLAD:
             descriptor = F.normalize(descriptor)
 
         residuals = descriptor.unsqueeze(1) - self.c_centers.unsqueeze(0)
+
+        if return_residuals:
+            _, labels = self.kmeans.assign(descriptor)
+            return residuals.detach().cpu(), torch.from_numpy(labels)
 
         vlad = (
             self.hard_assign(descriptor, residuals)
@@ -118,14 +123,14 @@ class VLAD:
 
         vlad = F.normalize(vlad, dim=0)
 
-        LOGGER.info(f"VLAD generation complete. Final vector shape: {vlad.shape}")
+        LOGGER.debug(f"VLAD generation complete. Final vector shape: {vlad.shape}")
 
         return vlad.detach().cpu()
 
     def hard_assign(
         self, descriptor: torch.Tensor, residuals: torch.Tensor
     ) -> torch.Tensor:
-        _, labels = self.kmeans.assign(descriptor)
+        _, labels = self.kmeans.assign(descriptor.cpu())
         one_hot_labels = F.one_hot(
             torch.from_numpy(labels).to("cuda"), num_classes=self.num_clusters
         ).to(residuals.dtype)
@@ -144,7 +149,7 @@ class VLAD:
         cache_path = Path(self.cache_dir) / "c_centers.pt"
         if cache_path.exists():
             self.is_cached = True
-            return torch.load(self.cache_dir)
+            return torch.load(cache_path)
         return None
 
 
@@ -158,30 +163,58 @@ def compute_cluster_centers(
     apply_norm = kwargs.get("apply_norm", False)
     dataset.set_format(type="torch", columns=[column])
     if apply_norm:
-        dataset = dataset.map(normalize_batch, batched=True, batch_size=1000)
+        dataset = dataset.map(
+            normalize_batch,
+            batched=True,
+            batch_size=1000,
+            desc="Normalizing descriptors",
+        )
 
+    model = VLAD(num_clusters=num_clusters, **kwargs)
     inputs = dataset[column]
-    model = VLAD(num_clusters=num_clusters, norm_descs=not apply_norm, **kwargs)
+    inputs = np.asarray(inputs, dtype=object)
+    inputs = np.concatenate(inputs, axis=0)
     model.fit(inputs)
 
     return model
 
 
 def compute_residuals(
-    dataset: Dataset,
-    column: str = "descriptors",
-    centroids_path: str = "c_centers.pt",
+    dataset: Dataset | DatasetDict,
+    column: str,
+    centroids_path: str,
     **kwargs,
-) -> Dataset:
+) -> Dataset | DatasetDict:
     dataset.set_format(type="torch", columns=[column])
     model = compute_cluster_centers(
         dataset, column=column, cache_dir=centroids_path, **kwargs
     )
 
-    return dataset.map(
-        lambda example: {"residuals": model.generate(example[column])},
-        remove_columns=[column],
+    def calc(example):
+        res, labels = model.generate(example[column], return_residuals=True)
+        return {"residuals": res.numpy(), "labels": labels.numpy()}
+
+    return dataset.map(calc, remove_columns=[column], desc="Computing residuals")
+
+
+def compute_vlad_descriptor(
+    dataset: Dataset | DatasetDict,
+    column: str,
+    centroids_path: str,
+    **kwargs,
+) -> Dataset | DatasetDict:
+    dataset.set_format(type="torch", columns=[column])
+    model = compute_cluster_centers(
+        dataset if isinstance(dataset, Dataset) else dataset["database"],
+        column=column,
+        cache_dir=centroids_path,
+        **kwargs,
     )
+
+    def compute(example):
+        return {"vlad": model.generate(example[column]).numpy().flatten()}
+
+    return dataset.map(compute, remove_columns=[column], desc="Computing vlad")
 
 
 if __name__ == "__main__":

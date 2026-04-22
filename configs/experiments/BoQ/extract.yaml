@@ -1,0 +1,8 @@
+model: BoQ
+version: V1
+config: 
+  backbone: dinov2
+  boq_path: results/BoQ/desc
+  batch_size: 50
+scripts:
+  - extract

@@ -1,0 +1,8 @@
+model: BoQ
+version: V1
+config: 
+  backbone: dinov2
+  path: results/BoQ/desc
+  batch_size: 50
+scripts:
+  - eval

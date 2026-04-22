@@ -1,0 +1,13 @@
+model: VSR
+version: V1
+config:
+  save_path: results/VSR/vsr
+  path: 
+  - results/VSR/delf
+  - results/VSR/sam
+  nDims: 4096
+  nFeat: 200
+  num_classes: 11
+  min_mask_area: 10
+scripts:
+  - encode

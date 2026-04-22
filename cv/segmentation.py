@@ -33,7 +33,7 @@ def merge_masks_to_labeled_tensor(results: Results):
     id_weighted_masks = masks * class_ids
     merged_mask, _ = torch.max(id_weighted_masks, dim=0)
     any_mask = torch.any(masks > 0.5, dim=0)
-    merged_mask[~any_mask] = -1
+    merged_mask[~any_mask] = 255
 
     return merged_mask
 
@@ -48,13 +48,21 @@ def run_prompt_semantic_segmentation(
     params["save"] = False
     params["verbose"] = False
     params["imgsz"] = [644]
+    params["half"] = True
     model = SAM3SemanticPredictor(overrides=params)
 
     def segment(example):
-        results: Results = model(example["image"], text=class_names)[0]
-        return {"mask": merge_masks_to_labeled_tensor(results), "labels": results.names}
+        with torch.no_grad():
+            results: Results = model(example["image"], text=class_names)[0]
 
-    return data.map(segment)
+        return {
+            "mask": merge_masks_to_labeled_tensor(results=results)
+            .detach()
+            .cpu()
+            .numpy(),
+        }
+
+    return segment
 
 
 def run_automatic_mask_generation(model_name: str, data: DatasetDict, **params):

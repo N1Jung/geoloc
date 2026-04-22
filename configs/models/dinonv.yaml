@@ -1,0 +1,30 @@
+expName: "dnv2_NV"
+useFC: false
+fc_output_dim: 0
+nv_pca: null
+nv_pca_alt: false
+antiburst: false
+nv_pca_randinit: false
+dim: 768
+clusters_num: 64
+
+ab_w: 8
+ab_b: 7
+ab_p: 1.0
+ab_testOnly: false
+ab_soft: false
+ab_relu: false
+ab_inv: false
+ab_gen: 0
+ab_t: null
+ab_kp: null
+ab_wOnly: false
+ab_fixed: false
+ab_allFreezeButAb: false
+
+num_workers: 10
+infer_batch_size: 16
+device: "cuda"  
+initialize_clusters: false
+l2: "none"
+wpca: false

@@ -1,5 +1,6 @@
 import torch
 from typing import TYPE_CHECKING, Tuple
+from functools import lru_cache
 
 if TYPE_CHECKING:
     from fhrr import FHRR, Vocabulary
@@ -13,9 +14,12 @@ def wrap_to_pi(x: torch.Tensor, eps: float = 1e-7) -> torch.Tensor:
 
 
 def get_semantic_gradient_histogram(
-    segmentation_map: torch.Tensor, pixel_list: torch.Tensor, params
+    segmentation_map: torch.Tensor,
+    pixel_list: torch.Tensor,
+    params,
+    device: str = "cuda",
 ) -> torch.Tensor:
-    num_classes = len(params["classes"])
+    num_classes = params["num_classes"]
     height, width = segmentation_map.shape
 
     x = pixel_list[:, 0]
@@ -24,7 +28,8 @@ def get_semantic_gradient_histogram(
     x = x[valid_mask]
     y = y[valid_mask]
 
-    grad_stat = torch.zeros(8, num_classes)
+    grad_stat = torch.zeros(8, num_classes).to(device=device)
+
     neighbors = [
         (y, x + 1),
         (y + 1, x + 1),
@@ -36,25 +41,36 @@ def get_semantic_gradient_histogram(
         (y - 1, x + 1),
     ]
 
+    background_idx = 255
+
     for i, (ny, nx) in enumerate(neighbors):
-        labels = segmentation_map[ny, nx].int()  # 0-based
+        labels = segmentation_map[ny, nx].flatten().int()  # 0-based
+        labels = labels[labels != background_idx]
         hist = torch.bincount(labels, minlength=num_classes).float()
         grad_stat[i] = hist
 
     return grad_stat
 
 
-PROJECTION_MATRIX = None
+@lru_cache(maxsize=1)
+def get_projection_matrix(desc_dim, n_dims, device):
+    g = torch.Generator(device=device)
+    g.manual_seed(102)
+
+    proj = torch.randn(
+        desc_dim,
+        n_dims,
+        dtype=torch.float32,
+        device=device,
+        generator=g,
+    )
+
+    return torch.linalg.qr(proj.T).Q.T
 
 
 def preprocess_appearance_features(features, params, device="cuda"):
-    global PROJECTION_MATRIX
-    if PROJECTION_MATRIX is None:
-        desc_dim = features["descriptors"].shape[1]
-        PROJECTION_MATRIX = torch.randn(
-            desc_dim, params["nDims"], dtype=torch.float32, device=device
-        )
-        PROJECTION_MATRIX = torch.linalg.qr(PROJECTION_MATRIX.T).Q.T
+    desc_dim = features["descriptors"].shape[1]
+    PROJECTION_MATRIX = get_projection_matrix(desc_dim, params["nDims"], device)
 
     descriptor = features["descriptors"].to(device) @ PROJECTION_MATRIX
     descriptor -= descriptor.mean(dim=0, keepdim=True)
@@ -63,7 +79,7 @@ def preprocess_appearance_features(features, params, device="cuda"):
 
 
 def encode_local_features(
-    vsa,
+    vsa: "FHRR",
     keypoints: torch.Tensor,
     appearance_features: torch.Tensor,
     pixel_list: torch.Tensor,
@@ -74,6 +90,10 @@ def encode_local_features(
     width: int,
     device: str = "cuda",
 ) -> Tuple[torch.Tensor, int]:
+    keypoints = keypoints.to(device=device)
+    appearance_features = appearance_features.to(device=device)
+    pixel_list = pixel_list.to(device=device)
+
     x_pix = pixel_list[:, 0]
     y_pix = pixel_list[:, 1]
     mask = torch.zeros((height, width), dtype=torch.uint8, device=device)
@@ -91,9 +111,11 @@ def encode_local_features(
     y = keypoints[entity_keypoints_indices, 0]
     x_scale = 1.0 / (width / nx_fb)
     y_scale = 1.0 / (height / ny_fb)
-    x_pos = vsa.encode(vocab.base_x, x, x_scale)
-    y_pos = vsa.encode(vocab.base_y, y, y_scale)
-    lkp = vsa.bind(x_pos, y_pos, appearance_features[entity_keypoints_indices])
+    x_pos = vsa.encode(vocab.base_x, x.unsqueeze(dim=1), x_scale)
+    y_pos = vsa.encode(vocab.base_y, y.unsqueeze(dim=1), y_scale)
+    lkp = vsa.bind(
+        x_pos, y_pos, appearance_features[entity_keypoints_indices], interleave=True
+    )
 
     return vsa.bundle(lkp), entity_keypoints_indices.shape[0]
 

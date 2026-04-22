@@ -18,6 +18,14 @@ class VPRModel(ABC):
         self.config: Dict[str, Any] = config or {}
         self.data: Optional[HFDatasetProvider] = None
 
+    def __getattr__(self, name: str):
+        data = object.__getattribute__(self, "data")
+
+        if hasattr(data, name):
+            return getattr(data, name)
+
+        raise AttributeError(f"{type(self).__name__} has no attribute {name}")
+
     @abstractmethod
     def init_argparse(self, parser: ArgumentParser): ...
 

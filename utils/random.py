@@ -2,6 +2,7 @@ import os
 import numpy as np
 import random
 import torch
+from utils.logging import LOGGER
 
 
 def set_seed(seed=0):
@@ -11,4 +12,4 @@ def set_seed(seed=0):
     torch.manual_seed(seed)
     torch.backends.cudnn.deterministic = True
     torch.backends.cudnn.benchmark = False
-    print(f"Seed set to: {seed} (type: {type(seed)})")
+    LOGGER.info(f"Seed set to: {seed}")

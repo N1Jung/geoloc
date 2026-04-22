@@ -1,8 +1,0 @@
-model: Test
-version: V1
-config: 
-  data: here
-  k: 6
-scripts:
-  - hello
-  - bye 

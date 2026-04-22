@@ -1,0 +1,18 @@
+model: VSR
+version: V1
+config:
+  masks_path: results/VSR/sam
+  classes:
+  - road
+  - sidewalk
+  - building
+  - wall
+  - fence
+  - pole
+  - trafficlight
+  - trafficsign
+  - vegetation
+  - terrain
+  - sky
+scripts:
+  - segment

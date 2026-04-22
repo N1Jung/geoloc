@@ -1,0 +1,10 @@
+model: VSR
+version: V1
+config: 
+  path: results/VSR/vsr
+  nDims: 4096
+  nFeat: 200
+  num_classes: 24
+  min_mask_area: 50
+scripts:
+  - eval

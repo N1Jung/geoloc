@@ -1,6 +1,6 @@
 from typing import NamedTuple
 import torch
-from utils import wrap_to_pi
+from models.VSRVPR.vsr.utils import wrap_to_pi
 
 
 class FHRR:
@@ -11,19 +11,22 @@ class FHRR:
     def get_random_vecs(self, n: int):
         return (0.5 - torch.rand((n, self.d), device=self.device)) * 2 * torch.pi
 
-    def bind(self, *vecs: torch.Tensor) -> torch.Tensor:
-        return wrap_to_pi(torch.stack(vecs).sum(dim=0))
+    def bind(self, *vecs: torch.Tensor, interleave=False) -> torch.Tensor:
+        return wrap_to_pi(
+            torch.stack(vecs, dim=int(interleave)).sum(dim=int(interleave))
+        )
 
     def bundle(self, *vecs: torch.Tensor) -> torch.Tensor:
-        vecs = torch.stack(vecs)
-        sin = torch.sin(vecs)
-        cos = torch.cos(vecs)
+        x: torch.Tensor = torch.stack(vecs) if len(vecs) > 1 else vecs[0]
+        sin = torch.sin(x)
+        cos = torch.cos(x)
 
-        sin_sum = sin.sum(dim=0)
-        cos_sum = cos.sum(dim=0)
+        if x.ndim > 1:
+            sin = sin.sum(dim=0)
+            cos = cos.sum(dim=0)
 
-        angle = torch.atan2(sin_sum, cos_sum)
-        return angle, sin_sum, cos_sum
+        angle = torch.atan2(sin, cos)
+        return angle, sin, cos
 
     def bundle_complex(
         self, sin: torch.Tensor, cos: torch.Tensor, weights: torch.Tensor
@@ -67,11 +70,14 @@ class Vocabulary(NamedTuple):
 
 
 def create_vocabulary(vsa: FHRR, params: dict, nx: int, ny: int) -> Vocabulary:
-    num_classes = len(params["classes"])
+    num_classes = params["num_classes"]
 
     # Reproduzierbare Random-Vektoren (MATLAB rng(0,1,2))
+    torch.manual_seed(0)
     grad_dir = vsa.get_random_vecs(8)
+    torch.manual_seed(1)
     class_labels = vsa.get_random_vecs(num_classes)
+    torch.manual_seed(2)
     grid = vsa.get_random_vecs(nx * ny)
 
     # Vektorisierte Generierung von hist_cell_enc (ersetzt die Doppel-Schleife)
@@ -81,7 +87,9 @@ def create_vocabulary(vsa: FHRR, params: dict, nx: int, ny: int) -> Vocabulary:
         class_labels.repeat(8, 1), grad_dir.repeat_interleave(num_classes, dim=0)
     )
 
+    torch.manual_seed(100)
     base_x = vsa.get_random_vecs(1)
+    torch.manual_seed(101)
     base_y = vsa.get_random_vecs(1)
 
     return Vocabulary(

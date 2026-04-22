@@ -1,0 +1,22 @@
+model: VSR
+version: V1
+config:
+  masks_path: results/VSR/sam
+  classes:
+    - trail
+    - compact ground
+    - loose ground
+    - mud
+    - rock surface
+    - large rocks
+    - vegetation
+    - trees
+    - fallen logs
+    - water
+    - cliff
+    - sky
+    - fence
+    - utility pole
+    - sign
+scripts:
+  - segment

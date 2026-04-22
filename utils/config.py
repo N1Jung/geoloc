@@ -40,6 +40,7 @@ def load_config(path: str) -> RunConfig:
 
     return {
         "model": data["model"],
+        "version": data["version"],
         "config": cfg,
         "scripts": scripts,
     }

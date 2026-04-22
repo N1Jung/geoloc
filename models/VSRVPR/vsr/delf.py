@@ -1,5 +1,7 @@
 import os
-from typing import Any, Dict
+from typing import Any, Dict, List, Optional
+
+import numpy as np
 from utils.logging import LOGGER
 
 os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"
@@ -14,6 +16,9 @@ class DELFWrapper:
         call_endpoint: str = "default",
         use_tensorrt: bool = False,
         use_jit: bool = False,
+        max_feature_num: int = 200,
+        score_threshold: float = 100.0,
+        image_scales: Optional[List] = None,
     ):
         self.model_dir = model_dir
         self.call_endpoint = call_endpoint
@@ -23,6 +28,13 @@ class DELFWrapper:
         tf.config.optimizer.set_jit(use_jit)
         if use_jit:
             LOGGER.info("XLA JIT compilation enabled for faster inference.")
+        self.max_feature_num = tf.convert_to_tensor(max_feature_num, dtype=tf.int32)
+        self.score_threshold = tf.convert_to_tensor(score_threshold, dtype=tf.float32)
+        self.image_scales = image_scales
+        if self.image_scales is None:
+            self.image_scales = tf.convert_to_tensor(
+                [0.25, 0.3536, 0.5, 0.7071, 1.0, 1.4142, 2.0], dtype=tf.float32
+            )
 
     @property
     def model(self):
@@ -54,24 +66,16 @@ class DELFWrapper:
                     )
         return self._trt_model if self._trt_model else self._model
 
-    def __call__(
-        self,
-        image,
-        max_feature_num: int = 1000,
-        score_threshold: float = 100.0,
-        image_scales=None,
-    ) -> Dict[str, Any]:
-        if image_scales is None:
-            image_scales = [0.25, 0.3536, 0.5, 0.7071, 1.0, 1.4142, 2.0]
-
+    def __call__(self, image) -> Dict[str, Any]:
         inputs = tf.image.convert_image_dtype(image["image"], tf.float32)
-        scales = tf.convert_to_tensor(image_scales, dtype=tf.float32)
-        max_features = tf.convert_to_tensor(max_feature_num, dtype=tf.int32)
-        score_thresh = tf.convert_to_tensor(score_threshold, dtype=tf.float32)
-
-        return self.model(
+        result = self.model(
             inputs,
-            max_feature_num=max_features,
-            score_threshold=score_thresh,
-            image_scales=scales,
+            max_feature_num=self.max_feature_num,
+            score_threshold=self.score_threshold,
+            image_scales=self.image_scales,
         )
+        return {
+            k: np.asarray(v)
+            for k, v in result.items()
+            if k in ["descriptors", "locations"]
+        }

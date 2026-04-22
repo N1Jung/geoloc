@@ -1,0 +1,32 @@
+model: VSR
+version: V1
+config:
+  masks_path: results/VSR/sam
+  # conf: 0.25
+  classes:
+    - sky
+    - mountain
+    - rock
+    - snow
+    - grass
+    - tree
+    - water
+    - road
+    - train tracks
+    - bridge
+    - building
+    - pole
+    - fence
+    - sign
+    - ground
+    - soil
+    - sand
+    - gravel
+    - stone
+    - forest
+    - sea
+    - river
+    - tunnel
+    - moss
+scripts:
+  - segment
