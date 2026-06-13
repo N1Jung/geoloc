@@ -176,9 +176,7 @@ def combine_mask_with_descriptor(
 def compute_ind_matrix(cfg):
     dh = cfg["height"] // 14
     dw = cfg["width"] // 14
-    idx_matrix = np.empty((cfg["height"], cfg["width"], 2)).astype(
-        "int32"
-    )
+    idx_matrix = np.empty((cfg["height"], cfg["width"], 2)).astype("int32")
     for i in range(cfg["height"]):
         for j in range(cfg["width"]):
             idx_matrix[i, j] = np.array(
@@ -201,7 +199,9 @@ def resize_masks(masks, new_shape, ind_matrix):
         .bool()
         .reshape(len(masks), -1)
     )
-    mask_idx = torch.zeros((len(masks), (new_shape[0] // 14) * (new_shape[1] // 14)), device="cuda").bool()
+    mask_idx = torch.zeros(
+        (len(masks), (new_shape[0] // 14) * (new_shape[1] // 14)), device="cuda"
+    ).bool()
     mask_ind_flat = torch.argwhere(mask)
     mask_idx[mask_ind_flat[:, 0], ind_matrix[mask_ind_flat[:, 1]]] = True
     return mask_idx
@@ -225,8 +225,7 @@ def rerank(matches, sims, db, query, n=10):
     image_idx_db = np.asarray(db["sequence_id"])
     image_idx_query = np.asarray(query["sequence_id"])
     segment_to_image_map_query = np.split(
-        np.arange(len(image_idx_query)),
-        np.where(np.diff(image_idx_query) != 0)[0] + 1
+        np.arange(len(image_idx_query)), np.where(np.diff(image_idx_query) != 0)[0] + 1
     )
     preds = []
     for segment in segment_to_image_map_query:

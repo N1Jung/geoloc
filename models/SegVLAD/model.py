@@ -142,7 +142,9 @@ class SegVLAD(VPRModel):
             res, labels = vlad.generate(desc, return_residuals=True)
             segment_descs = combine_mask_with_descriptor(
                 self.config["num_clusters"],
-                resize_masks(masks, (self.config["height"], self.config["width"]), ind_matrix),
+                resize_masks(
+                    masks, (self.config["height"], self.config["width"]), ind_matrix
+                ),
                 res.cuda(),
                 labels.cuda(),
                 adj,
@@ -164,7 +166,7 @@ class SegVLAD(VPRModel):
             ds[split] = ds[split].map(
                 map_fn, remove_columns=["descriptor"], with_indices=True
             )
-            
+
         run_vpr_eval(
             ds,
             self.config.get("k", 10),
@@ -175,7 +177,7 @@ class SegVLAD(VPRModel):
             database_name=self.database_split_name,
             query_name=self.query_split_name,
             save_experiment=True,
-            rerank_hook_fn=rerank
+            rerank_hook_fn=rerank,
         )
 
         return True
