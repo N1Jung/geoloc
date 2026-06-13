@@ -22,7 +22,7 @@ from segment_anything import (
     SamAutomaticMaskGenerator,
 )
 from utilities import DinoV2ExtractFeatures
-from DINO.dino_wrapper import get_dino_pixel_wise_features_model, preprocess_frame
+# from DINO.dino_wrapper import get_dino_pixel_wise_features_model, preprocess_frame
 
 # vlad_buff = importlib.import_module("VLAD-BuFF")
 # from VLAD-BuFF.vpr_model import VPRModel
@@ -33,7 +33,7 @@ import sys
 
 sys.path.append("VLAD-BuFF")
 # import utils
-import vpr_model
+from vpr.lightning import VPRLightningModel
 import torch.nn.functional as F
 
 # matplotlib.use('TkAgg')
@@ -407,9 +407,6 @@ def loadDINO(cfg, device="cuda"):
         dino = DinoV2ExtractFeatures(
             "dinov2_vitg14", 31, "value", device="cuda", norm_descs=False
         )
-    else:
-        dino = get_dino_pixel_wise_features_model(cfg=cfg, device=device)
-
     return dino
 
 
@@ -436,9 +433,6 @@ def process_single_DINO(cfg, img, models, device):
     if cfg["dinov2"]:
         img_feat = getAnyLocFt(img_p, dino, device, upsample=False)
         # img_feat = getAnyLocFt(img_p, dino, device, upsample=True) #shub
-    else:
-        img_d = preprocess_frame(img_p, cfg=cfg)
-        img_feat = dino.forward(img_d)
     img_feat_norm = torch.nn.functional.normalize(img_feat, dim=1)
     return img_p, img_feat_norm
 
@@ -1875,7 +1869,7 @@ def loadDINONV(cfg, ckpt_path, device="cuda:0", feat_type="agg"):
     }
     args = Namespace(**agg_config)
     # import ipdb;ipdb.set_trace()
-    model = vpr_model.VPRModel(
+    model = VPRLightningModel(
         backbone_arch="dinov2_vitb14",
         backbone_config={
             "num_trainable_blocks": 4,
@@ -1938,7 +1932,7 @@ def process_DINONV(model, ims, cfg, h5FullPath, dataPath):
 
 
 def loadDINOSALAD(cfg, ckpt_path, device="cuda;0", feat_type="backbone"):
-    model = vpr_model.VPRModel(
+    model = VPRLightningModel(
         backbone_arch="dinov2_vitb14",
         backbone_config={
             "num_trainable_blocks": 4,
