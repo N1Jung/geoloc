@@ -1,0 +1,13 @@
+model: VSR
+version: V1
+config:
+  save_path: results/SAM/vsr/fine
+  path: 
+  - results/SAM/delf
+  - results/SAM/segmentation/sam3_fine
+  nDims: 4096
+  nFeat: 200
+  num_classes: 23
+  min_mask_area: 10
+scripts:
+  - encode

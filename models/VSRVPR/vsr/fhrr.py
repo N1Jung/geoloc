@@ -1,4 +1,4 @@
-from typing import NamedTuple
+from typing import NamedTuple, Optional
 import torch
 from models.VSRVPR.vsr.utils import wrap_to_pi
 
@@ -8,16 +8,23 @@ class FHRR:
         self.d: int = d
         self.device: str = device
 
-    def get_random_vecs(self, n: int):
-        return (0.5 - torch.rand((n, self.d), device=self.device)) * 2 * torch.pi
-
-    def bind(self, *vecs: torch.Tensor, interleave=False) -> torch.Tensor:
-        return wrap_to_pi(
-            torch.stack(vecs, dim=int(interleave)).sum(dim=int(interleave))
+    def get_random_vecs(self, n: int, seed: Optional[int] = None):
+        generator = None
+        if seed is not None:
+            generator = torch.Generator(device=self.device)
+            generator.manual_seed(seed)
+        return (
+            (0.5 - torch.rand((n, self.d), device=self.device, generator=generator))
+            * 2
+            * torch.pi
         )
 
+    def bind(self, *vecs: torch.Tensor, interleave=False) -> torch.Tensor:
+        v = torch.stack(vecs) if interleave else torch.vstack(vecs)
+        return wrap_to_pi(v.sum(dim=0))
+
     def bundle(self, *vecs: torch.Tensor) -> torch.Tensor:
-        x: torch.Tensor = torch.stack(vecs) if len(vecs) > 1 else vecs[0]
+        x: torch.Tensor = torch.vstack(vecs)
         sin = torch.sin(x)
         cos = torch.cos(x)
 
@@ -72,25 +79,16 @@ class Vocabulary(NamedTuple):
 def create_vocabulary(vsa: FHRR, params: dict, nx: int, ny: int) -> Vocabulary:
     num_classes = params["num_classes"]
 
-    # Reproduzierbare Random-Vektoren (MATLAB rng(0,1,2))
-    torch.manual_seed(0)
-    grad_dir = vsa.get_random_vecs(8)
-    torch.manual_seed(1)
-    class_labels = vsa.get_random_vecs(num_classes)
-    torch.manual_seed(2)
-    grid = vsa.get_random_vecs(nx * ny)
+    grad_dir = vsa.get_random_vecs(8, seed=0)
+    class_labels = vsa.get_random_vecs(num_classes, seed=1)
+    grid = vsa.get_random_vecs(nx * ny, seed=2)
 
-    # Vektorisierte Generierung von hist_cell_enc (ersetzt die Doppel-Schleife)
-    # repeat_interleave für die äußere Schleife (ori), repeat für die innere (b)
-    # Das bindet jede Klasse mit jeder Richtung in einem Rutsch
     hist_cell_enc = vsa.bind(
         class_labels.repeat(8, 1), grad_dir.repeat_interleave(num_classes, dim=0)
     )
 
-    torch.manual_seed(100)
-    base_x = vsa.get_random_vecs(1)
-    torch.manual_seed(101)
-    base_y = vsa.get_random_vecs(1)
+    base_x = vsa.get_random_vecs(1, seed=100)
+    base_y = vsa.get_random_vecs(1, seed=101)
 
     return Vocabulary(
         grad_dir=grad_dir,

@@ -84,16 +84,18 @@ class VPRLightningModel(pl.LightningModule):
 
         self.save_hyperparameters()
 
-        self.loss_fn = utils.get_loss(loss_name)
-        self.miner = utils.get_miner(miner_name, miner_margin)
-        self.batch_acc = []
+        # self.loss_fn = utils.get_loss(loss_name)
+        # self.miner = utils.get_miner(miner_name, miner_margin)
+        # self.batch_acc = []
 
         self.faiss_gpu = faiss_gpu
         self.args = args
-        self.backbone = get_backbone(backbone_arch, backbone_config)
+        self.backbone = get_backbone(backbone_arch, **backbone_config)
 
         if "netvlad" in agg_arch.lower():
-            self.aggLayer = get_aggregator(agg_arch, agg_config)
+            self.aggLayer = get_aggregator(
+                agg_arch, dim=agg_config.dim, args=agg_config
+            )
 
             if agg_config.l2 == "before_pool":
                 self.aggLayer = nn.Sequential(L2Norm(), self.aggLayer, Flatten())

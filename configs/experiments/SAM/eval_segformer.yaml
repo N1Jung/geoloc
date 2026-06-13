@@ -1,0 +1,12 @@
+model: SAM
+version: V1
+config: 
+  path: results/SAM/vsr/segformer
+  experiment: "Segformer"
+  nDims: 4096
+  nFeat: 200
+  num_classes: 11
+  k: 5
+  min_mask_area: 50
+scripts:
+  - eval

@@ -117,7 +117,7 @@ def encode_local_features(
         x_pos, y_pos, appearance_features[entity_keypoints_indices], interleave=True
     )
 
-    return vsa.bundle(lkp), entity_keypoints_indices.shape[0]
+    return vsa.bundle(lkp)[0], entity_keypoints_indices.shape[0]
 
 
 def shape_from_simple_grid_encoding(

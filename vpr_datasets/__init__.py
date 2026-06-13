@@ -1,7 +1,12 @@
 import importlib
 import pkgutil
 import os
-from .base import _DATASET_REGISTRY, HFDatasetProvider, create_dataset
+from .base import (
+    _DATASET_REGISTRY,
+    HFDatasetProvider,
+    create_dataset,
+    create_split_dataset,
+)
 
 
 _providers_path = os.path.dirname(__file__)
@@ -28,4 +33,9 @@ class DatasetFacade:
         return _DATASET_REGISTRY[name]
 
 
-__all__ = ["DatasetFacade", "HFDatasetProvider", "create_dataset"]
+__all__ = [
+    "DatasetFacade",
+    "HFDatasetProvider",
+    "create_dataset",
+    "create_split_dataset",
+]

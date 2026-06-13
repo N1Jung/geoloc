@@ -16,6 +16,8 @@ wheels/
 data
 
 .env
+.coverage
+.pytest_cache
 
 weights
 results

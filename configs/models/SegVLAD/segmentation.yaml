@@ -1,0 +1,9 @@
+model: SegVLAD
+version: V1
+config:
+  sam_path: results/SegVLAD/sam
+  height: 480
+  width: 752
+  half_resolution: True
+scripts:
+  - sam

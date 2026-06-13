@@ -79,9 +79,7 @@ def encode(
             device=device,
         )
         _, encoded_entity_sin, encoded_entity_cos = (
-            vsa.bundle(ssi, *keypoint_encoding)
-            if num_keypoints > 0
-            else vsa.bundle(ssi)
+            vsa.bundle(ssi, keypoint_encoding) if num_keypoints > 0 else vsa.bundle(ssi)
         )
         return (
             encoded_entity_sin,

@@ -1,0 +1,9 @@
+model: AnyLoc
+version: V1
+config: 
+  path: results/SegVLAD/dino
+  cache_dir: results/SegVLAD/clusters
+  desc_dim: 768
+  num_clusters: 32
+scripts:
+  - eval

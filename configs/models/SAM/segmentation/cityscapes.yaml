@@ -1,0 +1,22 @@
+model: SAM
+version: V1
+config:
+  masks_path: results/SAM/segmentation/sam3
+  classes:
+  - road
+  - sidewalk
+  - residential building
+  - commercial building
+  - wall
+  - fence
+  - pole
+  - trafficlight
+  - trafficsign
+  - tree
+  - bush
+  - grass
+  - sky
+  height: 768
+  width: 1024
+scripts:
+  - sam3

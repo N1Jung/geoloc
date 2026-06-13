@@ -276,10 +276,15 @@ class SALAD(nn.Module):
 
 
 def get_aggregator(name: str, **kwargs):
-    if name not in _AGGREGATOR_REGISTRY:
-        raise ValueError(f"Aggregator {name} is not registered")
+    agg = None
+    if name == "netvlad":
+        from vpr.netvlad import NetVLAD
 
-    agg = _AGGREGATOR_REGISTRY[name]
+        agg = NetVLAD
+    elif name not in _AGGREGATOR_REGISTRY:
+        raise ValueError(f"Aggregator {name} is not registered")
+    else:
+        agg = _AGGREGATOR_REGISTRY[name]
 
     signature = inspect.signature(agg.__init__)
     required_params = [

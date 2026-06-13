@@ -1,0 +1,25 @@
+model: SAM
+version: V1
+config:
+  masks_path: results/SAM/segmentation/sam3_fine
+  classes:
+  - road
+  - sidewalk
+  - house
+  - office
+  - shop
+  - wall
+  - fence
+  - pole
+  - trafficlight
+  - trafficsign
+  - tree
+  - bush
+  - dirt
+  - gravel
+  - grass
+  - sky
+  height: 768
+  width: 1024
+scripts:
+  - sam3

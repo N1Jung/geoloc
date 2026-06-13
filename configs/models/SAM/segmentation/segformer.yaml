@@ -1,0 +1,8 @@
+model: SAM
+version: V1
+config:
+  masks_path: results/SAM/segmentation/segformer
+  height: 480
+  width: 640
+scripts:
+  - segformer

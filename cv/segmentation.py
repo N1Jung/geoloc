@@ -2,9 +2,11 @@ import os
 from typing import List
 import numpy as np
 import torch
+from transformers import pipeline
 from ultralytics.models.sam import SAM3SemanticPredictor, SAM
 from ultralytics.engine.results import Results
 from datasets import DatasetDict
+from segment_anything import SamAutomaticMaskGenerator, sam_model_registry
 
 
 def merge_masks_to_labeled_array(results: Results):
@@ -36,6 +38,31 @@ def merge_masks_to_labeled_tensor(results: Results):
     merged_mask[~any_mask] = 255
 
     return merged_mask
+
+
+def merge_segmentation_masks(
+    segmentation_output,
+    class_id_map,
+    background_id=255,
+):
+    first_mask = segmentation_output[0]["mask"]
+    width, height = first_mask.size
+
+    semantic_mask = np.full((height, width), background_id, dtype=np.uint8)
+
+    for segment in segmentation_output:
+        label = segment["label"]
+
+        if label not in class_id_map:
+            continue
+
+        class_id = class_id_map[label]
+
+        mask = np.array(segment["mask"], dtype=np.uint8)
+
+        semantic_mask[mask > 0] = class_id
+
+    return semantic_mask
 
 
 def run_prompt_semantic_segmentation(
@@ -74,6 +101,53 @@ def run_automatic_mask_generation(model_name: str, data: DatasetDict, **params):
         return results
 
     return data.map(segment)
+
+
+def load_SAM(sam_checkpoint, model_type="vit_h", device="cuda"):
+    sam = sam_model_registry[model_type](checkpoint=sam_checkpoint)
+    sam.to(device=device)
+    mask_generator = SamAutomaticMaskGenerator(sam)
+    return mask_generator
+
+
+def run_segformer(data: DatasetDict):
+    semantic_segmentation = pipeline(
+        "image-segmentation", "nvidia/segformer-b1-finetuned-cityscapes-1024-1024"
+    )
+
+    def segment(example):
+        return semantic_segmentation(example)
+
+    return data.map(segment)
+
+
+def get_segformer_fn():
+    CITYSCAPES_IDS = {
+        "road": 0,
+        "sidewalk": 1,
+        "building": 2,
+        "wall": 3,
+        "fence": 4,
+        "pole": 5,
+        "traffic light": 6,
+        "traffic sign": 7,
+        "vegetation": 8,
+        "terrain": 9,
+        "sky": 10,
+    }
+
+    semantic_segmentation = pipeline(
+        "image-segmentation", "nvidia/segformer-b1-finetuned-cityscapes-1024-1024"
+    )
+
+    def segment(example):
+        return {
+            "mask": merge_segmentation_masks(
+                semantic_segmentation(example["image"]), CITYSCAPES_IDS
+            )
+        }
+
+    return segment
 
 
 if __name__ == "__main__":

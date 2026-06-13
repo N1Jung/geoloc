@@ -1,0 +1,34 @@
+model: SAM
+version: V1
+config:
+  masks_path: results/SAM/segmentation/sam3_fine
+  classes:
+  - sky
+  - building
+  - bridge
+  - tunnel
+  - fence
+  - pole
+  - sign
+  - road
+  - trail
+  - railway track
+  - grass
+  - sand
+  - bush
+  - tree trunk
+  - tree crown
+  - log
+  - dirt
+  - mulch
+  - gravel
+  - rockbed
+  - water
+  - concrete
+  - table
+  height: 480
+  width: 752
+scripts:
+  - sam3
+
+

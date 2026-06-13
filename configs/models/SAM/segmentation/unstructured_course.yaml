@@ -1,0 +1,23 @@
+model: SAM
+version: V1
+config:
+  masks_path: results/SAM/segmentation/sam3_course
+  classes:
+  - sky
+  - terrain
+  - vegetation
+  - water
+  - pole
+  - fence
+  - sign
+  - tunnel
+  - road
+  - trail
+  - railway track
+  - bridge 
+  - table
+  - building
+  height: 378
+  width: 504
+scripts:
+  - sam3

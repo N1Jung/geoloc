@@ -33,30 +33,42 @@ class VLAD:
             "Cluster assignments needs to be either hard or soft"
         )
         self.soft_temp = soft_temp
-        self.c_centers: Optional[torch.Tensor] = self._load()
         self.is_cached = False
         self.overwrite = overwrite
-        self.kmeans = faiss.Kmeans(
-            d=self.desc_dim,
-            k=self.num_clusters,
-            niter=kwargs.get("niter", 20),
-            verbose=False,
-            nredo=kwargs.get("nredo", 5),
-        )
+        self.niter = kwargs.get("niter", 20)
+        self.nredo = kwargs.get("nredo", 5)
+        self._kmeans = None
+        self.c_centers: Optional[torch.Tensor] = self._load()
+
+    @property
+    def kmeans(self):
+        if self._kmeans is None:
+            self._kmeans = faiss.Kmeans(
+                d=self.desc_dim,
+                k=self.num_clusters,
+                niter=self.niter,
+                verbose=False,
+                nredo=self.nredo,
+            )
+        return self._kmeans
 
     def fit(self, descriptor: np.ndarray | torch.Tensor) -> None:
-        if isinstance(descriptor, np.ndarray):
-            descriptor = torch.from_numpy(descriptor).to(torch.float32)
-
-        n_samples = len(descriptor)
-        dim = len(descriptor[0])
-        self.desc_dim = self.desc_dim or dim
-
         if self.is_cached and not self.overwrite:
             LOGGER.info(
                 f"Loading cached cluster centers from the file at {(Path(self.cache_dir) / 'c_centers.pt').as_uri()}"
             )
             return
+
+        if isinstance(descriptor, np.ndarray):
+            descriptor = torch.from_numpy(descriptor).to(torch.float32)
+
+        n_samples = descriptor.shape[0]
+        dim = descriptor.shape[1]
+        self.desc_dim = self.desc_dim or dim
+        if len(descriptor.shape) == 4:
+            descriptor = descriptor.permute(0, 2, 3, 1)
+            descriptor = descriptor.reshape(-1, dim)
+            n_samples = descriptor.shape[0]
 
         LOGGER.info(
             f"Starting VLAD clustering: Clustering {n_samples:,} descriptors in {dim}D to 32 clusters"
@@ -149,7 +161,9 @@ class VLAD:
         cache_path = Path(self.cache_dir) / "c_centers.pt"
         if cache_path.exists():
             self.is_cached = True
-            return torch.load(cache_path)
+            clusters = torch.load(cache_path)
+            self.kmeans.centroids = clusters
+            return clusters
         return None
 
 
@@ -171,9 +185,11 @@ def compute_cluster_centers(
         )
 
     model = VLAD(num_clusters=num_clusters, **kwargs)
-    inputs = dataset[column]
-    inputs = np.asarray(inputs, dtype=object)
-    inputs = np.concatenate(inputs, axis=0)
+    LOGGER.info(
+        "Sampling descriptors from the database and loading them into memory for processing. This may take a few seconds..."
+    )
+    inputs = dataset.shuffle()[:100][column]
+    inputs = inputs.squeeze(1)
     model.fit(inputs)
 
     return model

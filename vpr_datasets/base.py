@@ -12,6 +12,7 @@ from datasets import (
     Value,
 )
 from argparse import ArgumentParser
+from utils.config import DATASET_ROOT
 from utils.logging import LOGGER
 from natsort import natsorted
 from utils.loading import load_and_concatenate
@@ -39,7 +40,10 @@ class HFDatasetProvider(Protocol):
     def query_split_name(self): ...
 
     def load_dataset(
-        self, paths: List[PathLike] | PathLike, load_only_ref: bool = False
+        self,
+        paths: List[PathLike] | PathLike,
+        load_only_ref: bool = False,
+        splits: list[str] | None = None,
     ) -> DatasetDict | HFDataset: ...
 
     def save_dataset(
@@ -132,9 +136,20 @@ class BaseDatasetProvider:
         return Path(self.query_path).name
 
     def load_dataset(
-        self, paths: List[PathLike] | PathLike, load_only_ref: bool = False
+        self,
+        paths: List[PathLike] | PathLike,
+        load_only_ref: bool = False,
+        splits: list[str] | None = None,
     ) -> HFDataset | DatasetDict:
         paths = paths if isinstance(paths, (list, tuple)) else [paths]
+
+        if splits:
+            self.ds = DatasetDict()
+            for split in splits:
+                self.ds[split] = load_and_concatenate(
+                    *[Path(p) / self.dataset_name / split for p in paths]
+                )
+            return self.ds
 
         ref_name = Path(self.database_path).name
         ref = load_and_concatenate(
@@ -196,6 +211,75 @@ class BaseDatasetProvider:
         )
 
 
+class SplitDatasetProvider(BaseDatasetProvider):
+    def __init__(
+        self,
+        dataset: str,
+        splits: list[str] = [],
+        database: str | None = None,
+        query: str | None = None,
+    ):
+        self.base_path = Path(DATASET_ROOT) / dataset / "data"
+        self.splits = splits
+
+        has_splits = bool(splits)
+        has_db_and_query = database is not None and query is not None
+        if has_splits == has_db_and_query:
+            raise ValueError(
+                "Either provide 'splits' or both 'database' and 'query', but not both."
+            )
+        if has_db_and_query:
+            database_path = self.base_path / database
+            query_path = self.base_path / query
+            self.splits.append(database)
+            self.splits.append(query)
+        else:
+            database_path = self.base_path / splits[0]
+            query_path = self.base_path / "dummy"
+
+        super().__init__(database_path, query_path, None)
+
+    def init_argparse(self, parser: ArgumentParser) -> None: ...
+
+    def get_dataset(self) -> HFDataset | DatasetDict:
+        if self.ds:
+            return self.ds
+
+        common_features = Features(
+            {
+                "image": HFImage(),
+                "index": Value("int64"),
+                "rel_path": Value("string"),
+            }
+        )
+
+        self.ds = DatasetDict()
+
+        for split in self.splits:
+            paths = natsorted(os.listdir(self.base_path / split))
+            split_ds = HFDataset.from_dict(
+                {
+                    "image": [os.path.join(self.base_path / split, p) for p in paths],
+                    "index": list(range(len(paths))),
+                    "rel_path": paths,
+                },
+                features=common_features.copy(),
+            )
+            self.ds[split] = split_ds
+
+        return self.ds
+
+
 def create_dataset(dataset_path, query_path, gt_path):
     provider = BaseDatasetProvider(dataset_path, query_path, gt_path)
     return provider.get_dataset()
+
+
+def create_split_dataset(
+    dataset: str,
+    splits: list[str] = [],
+    database: str | None = None,
+    query: str | None = None,
+):
+    provider = SplitDatasetProvider(dataset, splits, database, query)
+    return provider

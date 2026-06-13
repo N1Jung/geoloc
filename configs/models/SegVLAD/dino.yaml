@@ -1,0 +1,9 @@
+model: SegVLAD
+version: V1
+config:
+  ckpt_path: weights/DnV2_NV/last.ckpt
+  dino_path: results/SegVLAD/dino
+  height: 480
+  width: 752
+scripts:
+  - dino

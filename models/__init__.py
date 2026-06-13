@@ -28,4 +28,4 @@ class ModelFacade:
         return _MODEL_REGISTRY[name]()
 
 
-__all__ = ["ModelFacade"]
+# __all__ = ["ModelFacade"]

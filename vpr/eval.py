@@ -231,7 +231,7 @@ def run_vpr_eval(
         batch_size=batch_size,
     )
     if rerank_hook_fn:
-        predictions = rerank_hook_fn(sims, matches, database["index"], query["index"])
+        predictions = rerank_hook_fn(sims, matches, database, query)
     else:
         predictions = matches
 
@@ -242,7 +242,10 @@ def run_vpr_eval(
         "Evaluation completed. Generating experiment ID from model config and displaying results"
     )
     exp_id = generate_experiment_id(model_config)
-    table = log_experiment_rich(exp_id, model_config, result_dict)
+    exp_name = model_config.pop("experiment", None)
+    table = log_experiment_rich(
+        exp_id if not exp_name else exp_name, model_config, result_dict
+    )
 
     if save_experiment:
         parts = [
@@ -256,7 +259,7 @@ def run_vpr_eval(
         if database_name and query_name:
             parts.append(f"db_{database_name}_q_{query_name}")
 
-        parts.append(exp_id)
+        parts.append(exp_id if not exp_name else exp_name)
         file_path = os.path.join(*parts)
         LOGGER.info(f"Saving results table as csv to {file_path}")
         save_table_csv(table, file_path)

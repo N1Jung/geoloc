@@ -159,6 +159,44 @@ def process_and_save(
             flush_h5_buffers(f, buffer, config)
 
 
+def process_and_save_variable_shape(
+    dataset: Dataset,
+    process_fn: Callable,
+    h5_path: str,
+    description: str = "Processing...",
+):
+    with h5py.File(h5_path, "w") as f:
+        with Progress(
+            SpinnerColumn(),
+            TextColumn("[progress.description]{task.description}"),
+            BarColumn(bar_width=None),
+            TextColumn("{task.completed}/{task.total}"),
+            TimeElapsedColumn(),
+            TimeRemainingColumn(),
+            console=CONSOLE,
+        ) as progress:
+            task = progress.add_task(
+                f"[green]{description}",
+                total=len(dataset),
+            )
+
+            for idx, example in enumerate(dataset):
+                result = process_fn(example)
+
+                grp = f.create_group(str(idx))
+
+                for key, value in result.items():
+                    value = np.asarray(value)
+
+                    grp.create_dataset(
+                        key,
+                        data=value,
+                        compression="gzip",
+                    )
+
+                progress.update(task, advance=1)
+
+
 class AsyncDataset(Dataset):
     def map_and_save(
         self,

@@ -1,0 +1,26 @@
+model: SAM
+version: V1
+config:
+  masks_path: results/SAM/segmentation/sam3_dynamic
+  classes:
+  - road
+  - sidewalk
+  - building
+  - wall
+  - fence
+  - pole
+  - trafficlight
+  - trafficsign
+  - vegetation
+  - terrain
+  - sky
+  - person
+  - rider
+  - car
+  - truck
+  - bus
+  - train
+  - motorcycle
+  - bicycle
+scripts:
+  - sam3
