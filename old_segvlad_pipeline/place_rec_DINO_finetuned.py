@@ -40,18 +40,18 @@ if __name__ == "__main__":
     )
 
     # if args.dataset == "pitts" or args.dataset.startswith("msls") or args.dataset == "tokyo247":
-    workdir = f"{workdir_data}/{args.dataset}/out"
+    workdir = f"results/SegVLAD/out/{args.dataset}"
     os.makedirs(workdir, exist_ok=True)
     save_path_results = f"{workdir}/results/"
 
     ims_sidx, ims_eidx, ims_step = 0, None, 1
 
     if DINONVMulti_extraction:
-        dino_nv_checkpoint = f"{workdir_data}/models/DnV2_NV/last.ckpt"
+        dino_nv_checkpoint = f"weights/DnV2_NV/last.ckpt"
         list_all = [
             {
-                "dataPath": f"{workdir_data}/{args.dataset}/{v}/",
-                "h5FullPathDINO": f"{workdir}/{args.dataset}_{v}_dino.h5",
+                "dataPath": f"{workdir_data}/{args.dataset}/data/{v}/",
+                "h5FullPathDINO": f"{workdir}/{args.dataset}_{v}_dinoNV.h5",
             }
             for k, v in dataset_config.items()
             if k.startswith("data_subpath")

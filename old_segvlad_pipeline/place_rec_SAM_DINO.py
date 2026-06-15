@@ -8,13 +8,15 @@ from place_rec_global_config import datasets, workdir_data
 
 def set_extraction_method(method):
     if method == "DINO":
-        return True, False, False, False
+        return True, False, False, False, False
     elif method == "SAM":
-        return False, True, False, False
+        return False, True, False, False, False
     elif method == "FastSAM":
-        return False, False, True, False
+        return False, False, True, False, False
     elif method == "MultiSAM":
-        return False, False, False, True
+        return False, False, False, True, False
+    elif method == "MultiDINO":
+        return False, False, False, False, True
     else:
         raise ValueError("Invalid method. Choose from 'DINO', 'SAM', or 'FastSAM'.")
 
@@ -29,13 +31,13 @@ if __name__ == "__main__":
     parser.add_argument(
         "--method",
         required=True,
-        choices=["DINO", "SAM", "MultiSAM"],
+        choices=["DINO", "SAM", "MultiSAM", "MultiDINO"],
         help="Choose extraction method: 'DINO', 'SAM'",
     )
 
     args = parser.parse_args()
 
-    DINO_extraction, SAM_extraction, FastSAM_extraction, MultiSAM_extraction = (
+    DINO_extraction, SAM_extraction, FastSAM_extraction, MultiSAM_extraction, MultiDINO_extraction = (
         set_extraction_method(args.method)
     )
 
@@ -75,17 +77,17 @@ if __name__ == "__main__":
                 f"Note: The dimensions being used for SAM extraction are {width_SAM}x{height_SAM} pixels and for DINO extraction are {width_DINO}x{height_DINO} pixels."
             )
 
-    workdir = f"{workdir_data}/{args.dataset}/out"
+    workdir = f"results/SegVLAD/out/{args.dataset}"
     os.makedirs(workdir, exist_ok=True)
     save_path_results = f"{workdir}/results/"
 
     ims_sidx, ims_eidx, ims_step = 0, None, 1
 
-    if MultiSAM_extraction:
-        sam_checkpoint = f"{workdir_data}/models/segment-anything/sam_vit_h_4b8939.pth"
+    if MultiSAM_extraction or MultiDINO_extraction:
+        sam_checkpoint = f"weights/segment-anything/sam_vit_h_4b8939.pth"
         list_all = [
             {
-                "dataPath": f"{workdir_data}/{args.dataset}/{v}/",
+                "dataPath": f"{workdir_data}/{args.dataset}/data/{v}/",
                 "h5FullPathDINO": f"{workdir}/{args.dataset}_{v}_dino.h5",
                 "h5FullPathSAM": f"{workdir}/{args.dataset}_{v}_masks.h5",
             }
@@ -150,7 +152,7 @@ if __name__ == "__main__":
     #         func_vpr.process_SAM_to_h5_FastSAM(h5FullPathSAM, cfg_sam,ims,FastSAM,dataDir=dataPath)
     #         print("\n \n FastSAM EXTRACTED DONE \n \n")
 
-    if DINO_extraction:
+    if DINO_extraction or MultiDINO_extraction:
         cfg_dino = {
             "desired_width": width_DINO,
             "desired_height": height_DINO,

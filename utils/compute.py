@@ -1,3 +1,4 @@
+from pathlib import Path
 import queue
 import threading
 from typing import Any, Callable, Dict, List, Tuple, TypedDict
@@ -127,6 +128,7 @@ def process_and_save(
     chunk_size: int = 64,
     description: str = "Processing...",
 ):
+    Path(h5_path).parent.mkdir(parents=True, exist_ok=True)
     with h5py.File(h5_path, "a") as f:
         create_h5_dataset(file=f, config=config, chunk_size=chunk_size)
         buffer = {col: [] for col in config}
@@ -165,6 +167,7 @@ def process_and_save_variable_shape(
     h5_path: str,
     description: str = "Processing...",
 ):
+    Path(h5_path).parent.mkdir(parents=True, exist_ok=True)
     with h5py.File(h5_path, "w") as f:
         with Progress(
             SpinnerColumn(),

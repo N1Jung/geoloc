@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import func_vpr
 import numpy as np
 import h5py
@@ -230,7 +232,7 @@ if __name__ == "__main__":
 
     cfg = dataset_config["cfg"]
 
-    workdir = f"{workdir_data}/{args.dataset}/out"
+    workdir = f"results/SegVLAD/out/{args.dataset}"
     os.makedirs(workdir, exist_ok=True)
 
     save_path_results = f"{workdir}/results/"
@@ -260,9 +262,7 @@ if __name__ == "__main__":
     ext_specifier = f"dinov2_vitg14/l{desc_layer}_{desc_facet}_c{num_c}"
     # c_centers_file = os.path.join(cache_dir, "vocabulary", ext_specifier,
     #                             domain, "c_centers.pt")
-    c_centers_file = os.path.join(
-        cache_dir, "vocabulary", ext_specifier, domain, "c_centers.pt"
-    )
+    c_centers_file = Path(workdir) / "cluster" / domain / "c_centers.pt"
     # domain, "pitts_nv_c_centers.pt")
     print(f" domain is {domain} and cluster center file is {c_centers_file}")
     assert os.path.isfile(c_centers_file), "Cluster centers not cached!"
@@ -275,8 +275,8 @@ if __name__ == "__main__":
 
     # Load Descriptors
     if args.db:
-        dataPath1_r = f"{workdir_data}/{args.dataset}/{dataset_config[f'data_subpath_{args.db}']}/"
-        dataPath2_q = f"{workdir_data}/{args.dataset}/{dataset_config[f'data_subpath_{args.query}']}/"
+        dataPath1_r = f"{workdir_data}/{args.dataset}/data/{dataset_config[f'data_subpath_{args.db}']}/"
+        dataPath2_q = f"{workdir_data}/{args.dataset}/data/{dataset_config[f'data_subpath_{args.query}']}/"
         if not args.preT:
             dino_r_path = f"{workdir}/{dataset_config[f'dinoNV_h5_filename_{args.db}']}"
             dino_q_path = (

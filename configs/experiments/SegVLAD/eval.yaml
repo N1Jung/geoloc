@@ -1,0 +1,8 @@
+model: SegVLAD
+version: V1
+config: 
+  path:
+  - results/SegVLAD/dino
+  experiment: "SegVLAD"
+scripts:
+  - segvlad

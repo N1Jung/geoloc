@@ -195,20 +195,28 @@ class BaseDatasetProvider:
                 )
         else:
             dataset_to_save = self.ds
+            
+        if "database" in dataset_to_save:
+            ref_name = Path(self.database_path).name
+            query_name = Path(self.query_path).name
+            ref_path = Path(path) / self.dataset_name / ref_name
+            query_path = Path(path) / self.dataset_name / query_name
 
-        ref_name = Path(self.database_path).name
-        query_name = Path(self.query_path).name
-        ref_path = Path(path) / self.dataset_name / ref_name
-        query_path = Path(path) / self.dataset_name / query_name
-
-        dataset_to_save["database"].save_to_disk(ref_path)
-        LOGGER.info(
-            f"Dataset split {ref_name} saved at '{ref_path}' with columns: {columns or 'all'}"
-        )
-        dataset_to_save["queries"].save_to_disk(query_path)
-        LOGGER.info(
-            f"Dataset split {query_name} saved at '{query_path}' with columns: {columns or 'all'}"
-        )
+            dataset_to_save["database"].save_to_disk(ref_path)
+            LOGGER.info(
+                f"Dataset split {ref_name} saved at '{ref_path}' with columns: {columns or 'all'}"
+            )
+            dataset_to_save["queries"].save_to_disk(query_path)
+            LOGGER.info(
+                f"Dataset split {query_name} saved at '{query_path}' with columns: {columns or 'all'}"
+            )
+        else: 
+            for split in dataset_to_save:
+                split_path = Path(path) / self.dataset_name / split
+                dataset_to_save[split].save_to_disk(split_path)
+                LOGGER.info(
+                    f"Dataset split {split} saved at '{split_path}' with columns: {columns or 'all'}"
+                )
 
 
 class SplitDatasetProvider(BaseDatasetProvider):

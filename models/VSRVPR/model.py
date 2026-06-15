@@ -222,21 +222,14 @@ class VSRForExperiments(VPRModel):
         )
 
         img_shape = (self.config["height"], self.config["width"])
-        process_and_save(
-            ds["database"],
-            fn,
-            f"{os.path.join(self.config['masks_path'], self.dataset_name, self.database_split_name)}.h5",
-            {"mask": {"shape": img_shape, "dtype": np.uint8}},
-            description="Computung segmentation masks...",
-        )
-        # process_and_save(
-        #     ds["queries"],
-        #     fn,
-        #     f"{os.path.join(self.config['masks_path'], self.dataset_name, self.query_split_name)}.h5",
-        #     {"mask": {"shape": img_shape, "dtype": np.uint8}},
-        #     description="Computung segmentation masks...",
-        # )
-
+        for split in ds:
+            process_and_save(
+                ds[split],
+                fn,
+                f"{os.path.join(self.config['masks_path'], self.dataset_name, self.database_split_name)}.h5",
+                {"mask": {"shape": img_shape, "dtype": np.uint8}},
+                description="Computung segmentation masks...",
+            )
         return True
 
     @script("segformer")
@@ -245,20 +238,14 @@ class VSRForExperiments(VPRModel):
         fn = get_segformer_fn()
 
         img_shape = (self.config["height"], self.config["width"])
-        process_and_save(
-            ds["database"],
-            fn,
-            f"{os.path.join(self.config['masks_path'], self.dataset_name, self.database_split_name)}.h5",
-            {"mask": {"shape": img_shape, "dtype": np.uint8}},
-            description="Computung segmentation masks...",
-        )
-        process_and_save(
-            ds["queries"],
-            fn,
-            f"{os.path.join(self.config['masks_path'], self.dataset_name, self.query_split_name)}.h5",
-            {"mask": {"shape": img_shape, "dtype": np.uint8}},
-            description="Computung segmentation masks...",
-        )
+        for split in ds:
+            process_and_save(
+                ds[split],
+                fn,
+                f"{os.path.join(self.config['masks_path'], self.dataset_name, self.database_split_name)}.h5",
+                {"mask": {"shape": img_shape, "dtype": np.uint8}},
+                description="Computung segmentation masks...",
+            )
 
         return True
 

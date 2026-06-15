@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import h5py
 from tqdm import tqdm
 
@@ -30,12 +32,12 @@ if __name__ == "__main__":
     parser.add_argument(
         "--dataset", required=True, help="Dataset name"
     )  # baidu, pitts etc
-    parser.add_argument(
-        "--vocab-vlad",
-        required=True,
-        choices=["domain", "map"],
-        help="Vocabulary choice for VLAD. Options: map, domain.",
-    )
+    # parser.add_argument(
+    #     "--vocab-vlad",
+    #     required=True,
+    #     choices=["domain", "map"],
+    #     help="Vocabulary choice for VLAD. Options: map, domain.",
+    # )
     parser.add_argument(
         "--split",
         required=False,
@@ -46,7 +48,7 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
 
-    print(f"Vocabulary choice for VLAD (domain/map) is {args.vocab_vlad}")
+    # print(f"Vocabulary choice for VLAD (domain/map) is {args.vocab_vlad}")
 
     # Load dataset and experiment configurations
     dataset_config = datasets.get(args.dataset, {})
@@ -54,11 +56,7 @@ if __name__ == "__main__":
         raise ValueError(f"Dataset '{args.dataset}' not found in configuration.")
 
     print(dataset_config)
-    domain_prefix = (
-        dataset_config["domain_vlad_cluster"]
-        if args.vocab_vlad == "domain"
-        else dataset_config["map_vlad_cluster"]
-    )
+    domain_prefix = dataset_config["domain_vlad_cluster"]
     # domain = "VPAirNVFinetuned"
     domain = domain_prefix
     if not args.preT:
@@ -70,7 +68,7 @@ if __name__ == "__main__":
     cfg = dataset_config["cfg"]
 
     # if args.dataset == "pitts" or args.dataset.startswith("msls") or args.dataset == "tokyo247" or args.dataset == "torWIC":
-    workdir = f"{workdir_data}/{args.dataset}/out"
+    workdir = f"results/SegVLAD/out/{args.dataset}"
     os.makedirs(workdir, exist_ok=True)
     # else:
     #     workdir = f'/ssd_scratch/saishubodh/segments_data/{args.dataset}/out'
@@ -81,12 +79,12 @@ if __name__ == "__main__":
     print("Check the following path of input ")
     # dino_r_path = f"{workdir}/{dataset_config['dino_h5_filename_r']}"
     if args.split:
-        dino_r_path = f"{workdir}/{dataset_config[f'dinoNV_h5_filename_{args.split}']}"
+        dino_r_path = f"{workdir}/{dataset_config[f'dinoNV_h5_filename_{args.split}' if not args.preT else f'dino_h5_filename_{args.split}']}"
     else:
         dino_r_path = f"{workdir}/{dataset_config['dinoNV_h5_filename_r']}"
     print("Input: ", dino_r_path)
     desc_dimension = 768 if not args.preT else 1536  # for segVLAD finetuned and SALAD
-
+    print(dino_r_path)
     f = h5py.File(dino_r_path, "r")
     keys = list(f.keys())
     db_desc = []
@@ -100,7 +98,7 @@ if __name__ == "__main__":
     # for i in tqdm(range(len(keys))):
 
     # If you have less memory, you can play with the sample_threshold and sample_threshold value to sample a smaller subset of the dataset
-    sample_threshold = 900  # only apply any sampling if the number of images is greater than this threshold
+    sample_threshold = 100  # only apply any sampling if the number of images is greater than this threshold
     if len(keys) > sample_threshold:
         print(f"Applying sampling for large dataset: {args.dataset}")
         # Apply sampling for large datasets
@@ -146,9 +144,8 @@ if __name__ == "__main__":
     print("DOMAIN is ", domain, "PLEASE CHECK")
     cache_dir = "./cache"
     ext_specifier = f"dinov2_vitg14/l{desc_layer}_{desc_facet}_c{num_c}"
-    c_centers_file = os.path.join(
-        cache_dir, "vocabulary", ext_specifier, domain, "c_centers.pt"
-    )
+    c_centers_file = Path(workdir) / "cluster" / domain / "c_centers.pt"
+    
     c_centers_parent = os.path.dirname(c_centers_file)
     # create directory if it doesn't exist
     if not os.path.exists(c_centers_parent):

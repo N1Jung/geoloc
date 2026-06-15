@@ -22,24 +22,13 @@ from segment_anything import (
     SamAutomaticMaskGenerator,
 )
 from utilities import DinoV2ExtractFeatures
-# from DINO.dino_wrapper import get_dino_pixel_wise_features_model, preprocess_frame
-
-# vlad_buff = importlib.import_module("VLAD-BuFF")
-# from VLAD-BuFF.vpr_model import VPRModel
-# from SALAD.vpr_model import VPRModel as VPRModelSalad
-# from FastSAM.fastsam import FastSAM, FastSAMPrompt
-# from FastSAM.utils.tools import convert_box_xywh_to_xyxy
 import sys
-
-sys.path.append("VLAD-BuFF")
-# import utils
+from pathlib import Path
+project_root = Path.cwd().resolve()
+if str(project_root) not in sys.path:
+    sys.path.insert(0, str(project_root))
 from vpr.lightning import VPRLightningModel
 import torch.nn.functional as F
-
-# matplotlib.use('TkAgg')
-workdir = "/media/kartik/data/kartik/data/segrec/out"
-workdir_data = "/media/kartik/data/kartik/data/segrec/"
-# cfg = {'rmin':0, 'desired_width':640, 'desired_height':480}
 
 
 def first_k_unique_indices(ranked_indices, K):
@@ -1870,7 +1859,7 @@ def loadDINONV(cfg, ckpt_path, device="cuda:0", feat_type="agg"):
     args = Namespace(**agg_config)
     # import ipdb;ipdb.set_trace()
     model = VPRLightningModel(
-        backbone_arch="dinov2_vitb14",
+        backbone_arch="dinov2",
         backbone_config={
             "num_trainable_blocks": 4,
             "return_token": False,

@@ -1,7 +1,7 @@
 model: SAM
 version: V1
 config:
-  masks_path: results/SAM/segmentation/sam3_course
+  masks_path: results/SAM/segmentation/sam3_coarse
   classes:
   - road
   - sidewalk
